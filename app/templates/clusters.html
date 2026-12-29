@@ -144,6 +144,7 @@
         {% endfor %}
         {% if page < pages %}<a href="{{ page_href(page + 1) }}">下一頁 ›</a>{% endif %}
         <span class="muted">第 {{ page }} / {{ pages }} 頁</span>
+        <form class="pager-jump" data-pages="{{ pages }}"><label>跳到第 <input type="number" name="page" min="1" max="{{ pages }}" value="{{ page }}" aria-label="頁數"> 頁</label> <button type="submit" class="btn-sm">前往</button></form>
       </div>
       {% endif %}
     {% else %}

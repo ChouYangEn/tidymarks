@@ -72,3 +72,17 @@ function jobFailureBox(job, onNewJob) {
   box.append(body, close);
   return box;
 }
+
+// Pager "跳到第 N 頁": keep every other query parameter, only change ?page=, clamp to 1..pages.
+document.addEventListener("submit", (e) => {
+  const f = e.target.closest && e.target.closest("form.pager-jump");
+  if (!f) return;
+  e.preventDefault();
+  const max = parseInt(f.dataset.pages, 10) || 1;
+  let n = parseInt(f.elements.page.value, 10);
+  if (isNaN(n)) return;
+  n = Math.min(Math.max(n, 1), max);
+  const u = new URL(location.href);
+  u.searchParams.set("page", String(n));
+  location.href = u.toString();
+});

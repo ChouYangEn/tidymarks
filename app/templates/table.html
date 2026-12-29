@@ -134,9 +134,13 @@
 
 {% macro pager() %}
 <div class="pager">
-  {% if p.page > 1 %}<a href="{{ url_with(page=1) }}">« 第一頁</a> <a href="{{ url_with(page=p.page-1) }}">‹ 上一頁</a>{% endif %}
+  {% if p.page > 1 %}<a href="{{ url_with(page=p.page-1) }}">‹ 上一頁</a>{% endif %}
+  {% for n in range(1, pages + 1) %}
+    {% if n == p.page %}<b>{{ n }}</b>{% elif n <= 2 or n > pages - 2 or (n - p.page)|abs <= 2 %}<a href="{{ url_with(page=n) }}">{{ n }}</a>{% elif n == 3 or n == pages - 2 %}<span class="ellipsis">…</span>{% endif %}
+  {% endfor %}
+  {% if p.page < pages %}<a href="{{ url_with(page=p.page+1) }}">下一頁 ›</a>{% endif %}
   <span class="pager-info">第 {{ p.page }} / {{ pages }} 頁</span>
-  {% if p.page < pages %}<a href="{{ url_with(page=p.page+1) }}">下一頁 ›</a> <a href="{{ url_with(page=pages) }}">最後一頁 »</a>{% endif %}
+  {% if pages > 1 %}<form class="pager-jump" data-pages="{{ pages }}"><label>跳到第 <input type="number" name="page" min="1" max="{{ pages }}" value="{{ p.page }}" aria-label="頁數"> 頁</label> <button type="submit" class="btn-sm">前往</button></form>{% endif %}
 </div>
 {% endmacro %}
 
