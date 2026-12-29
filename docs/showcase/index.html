@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="artifact-url"  content="https://claude.ai/artifact/18SubzXYSUBfFbkJSwWEj9">
-<meta name="artifact-rev"  content="2026-12-29.2">
+<meta name="artifact-rev"  content="2026-12-29.4">
 <meta name="artifact-lock" content="">
 <!-- artifact-lock format when taken:  session=<session-id>; since=<ISO time>; note=<what is being changed> -->
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -251,7 +251,7 @@ dialog.lb button{position:fixed;top:14px;right:18px;font:600 15px var(--body);ba
   <div class="chips">
     <span class="chip">掃描 <b>Chrome</b> · <b>Edge</b> · <b>Brave</b> · <b>Vivaldi</b> · <b>Firefox</b> · <b>Tor</b> · <b>DuckDuckGo</b></span>
     <span class="chip">寫回 <b>增量</b> / <b>覆蓋</b> · 先自動備份</span>
-    <span class="chip">本機模型 <b>LM Studio</b> · <b>Ollama</b></span>
+    <span class="chip">AI 模型 <b>本機</b>（LM Studio · Ollama）或 <b>雲端</b>（OpenAI · Claude · Gemini）</span>
     <span class="chip"><b>Windows 安裝檔</b> · 不用裝 Python</span>
     <span class="chip"><b>Python</b> · Flask · SQLite</span>
   </div>
@@ -263,7 +263,7 @@ dialog.lb button{position:fixed;top:14px;right:18px;font:600 15px var(--body);ba
   <div class="flow">
     <div><b>掃描匯入</b><span>一鍵讀取本機每個瀏覽器、每個 profile 的書籤，先預覽再匯入；之後再掃只加新的。</span></div>
     <div><b>定義欄位</b><span>在 JSON 裡寫「問句 + 分類 + 判斷標準」，每個問句就是表格的一欄。</span></div>
-    <div><b>上標籤</b><span>規則先跑（快、不花 AI），剩下的交給本機 AI；你手動改的永遠最大。</span></div>
+    <div><b>上標籤</b><span>規則先跑（快、不花 AI），剩下的交給 AI（本機或雲端，你選）；你手動改的永遠最大。</span></div>
     <div><b>分群</b><span>標籤轉向量、PCA 降維、自動分群，依最常見的標籤幫資料夾取名。</span></div>
     <div><b>寫回、開啟</b><span>整理好的寫回指定瀏覽器（增量或覆蓋），或直接用某個 profile 打開一整組書籤。</span></div>
   </div>
@@ -277,7 +277,7 @@ dialog.lb button{position:fixed;top:14px;right:18px;font:600 15px var(--body);ba
     <div class="card"><div class="ic"><svg class="i"><use href="#i-table"/></svg></div><span class="tag">大表格</span><b>一眼看完、直接改</b><span>標籤欄用下拉選單改；AI 填的標藍、規則填的是橘色、手動改的是綠色並自動上鎖。每欄都能單獨重跑。</span><span class="ex">勾選列 → 用 AI 重算並鎖定</span></div>
     <div class="card"><div class="ic"><svg class="i"><use href="#i-tag"/></svg></div><span class="tag">標籤定義</span><b>欄位全由 JSON 注入</b><span>改分類名稱、刪分類、改判斷標準，儲存時逐項用確認窗問你要不要套用到現有資料。預設定義隨程式附上，你的修改另存。</span><span class="ex">「好貓咪圖片」→「小貓咪圖片」？</span></div>
     <div class="card"><div class="ic"><svg class="i"><use href="#i-rule"/></svg></div><span class="tag">規則引擎</span><b>if 網址含…就標成…</b><span>contains、正則、網域、IP 網段、資料夾路徑、引用其他欄位，可 and / or / not 組合，儲存前先試跑。</span><span class="ex">ip_in 192.168.0.0/16 → 內網服務</span></div>
-    <div class="card"><div class="ic"><svg class="i"><use href="#i-chip"/></svg></div><span class="tag">本機 AI</span><b>在網頁上接本機模型</b><span>LM Studio、Ollama（或你自己的 LLMOP 閘道）都能設，可排優先順序；Q6 / Q8 一鍵切換；五步連線測試告訴你哪裡壞。</span><span class="ex">失敗會停下來問你，不默默換來源</span></div>
+    <div class="card"><div class="ic"><svg class="i"><use href="#i-chip"/></svg></div><span class="tag">AI 模型</span><b>本機或雲端，自己選</b><span>這台電腦的 LM Studio / Ollama、你的 LLMOP，或 OpenAI、Claude、Gemini 等雲端服務都能加；選一個來分類，其他當備用。每個都能「試問一句」，馬上知道能不能用。</span><span class="ex">本機壞了不會自己改用雲端</span></div>
     <div class="card"><div class="ic"><svg class="i"><use href="#i-cluster"/></svg></div><span class="tag">分群顯示</span><b>相似的自動放一起</b><span>PCA 降維加分群，群數自動決定；大群再分子資料夾；附 2D 散佈圖。</span><span class="ex">6 個資料夾 · 輪廓係數 0.30</span></div>
     <div class="card"><div class="ic"><svg class="i"><use href="#i-out"/></svg></div><span class="tag">寫回瀏覽器</span><b>整理完直接放回去</b><span>選瀏覽器和 profile，用「增量」只放進選的書籤，或「覆蓋」讓它變成整理後的樣子；先預覽，寫回前自動備份。</span><span class="ex">Edge · Profile 2 · 增量</span></div>
     <div class="card"><div class="ic"><svg class="i"><use href="#i-open"/></svg></div><span class="tag">開啟</span><b>用指定瀏覽器打開一整組</b><span>勾幾筆或整個分群，選瀏覽器、profile、一般或無痕，同一個視窗或分開、前景或背景、目前的虛擬桌面。</span><span class="ex">Firefox · 無痕 · 背景 · 同一視窗</span></div>
@@ -328,7 +328,7 @@ dialog.lb button{position:fixed;top:14px;right:18px;font:600 15px var(--body);ba
     <div class="ladder">
       <div><span class="n" style="background:#047857">1</span><div><b>🔒 鎖定的格子</b><span>你手動改過的自動鎖定。之後跑規則、跑 AI 都不會動它，除非你明確勾「也覆蓋已鎖定的格子」。</span></div></div>
       <div><span class="n" style="background:#c26a00">2</span><div><b>規則</b><span>JSON 裡的 if-規則命中就填。不花 AI、很快，儲存前會告訴你「將影響幾筆」。</span></div></div>
-      <div><span class="n" style="background:#2563eb">3</span><div><b>AI</b><span>規則沒命中的，交給本機模型依問句和判斷標準分類。</span></div></div>
+      <div><span class="n" style="background:#2563eb">3</span><div><b>AI</b><span>規則沒命中的，交給你選的 AI 模型依問句和判斷標準分類。</span></div></div>
       <div><span class="n" style="background:#64748b">4</span><div><b>預設值</b><span>都沒有答案時，才用欄位的預設值。</span></div></div>
       <div style="border-style:dashed"><svg class="i" style="color:var(--acc)"><use href="#i-lock"/></svg><div><b>想讓 AI 蓋過規則？</b><span>勾選幾列 →「用 AI 重算並鎖定」。算完就鎖住，之後重跑規則也不會改回去。</span></div></div>
     </div>
@@ -378,7 +378,7 @@ source .venv/bin/activate
 pip install -r requirements.txt
 python run.py</pre></div></div>
     <div class="step"><div><b>掃描你的書籤</b><p>到「匯入」頁按「掃描本機瀏覽器」，勾選要收的 profile，先預覽再匯入。想先試試，可以上傳 repo 附的 <code>data/sample_bookmarks.html</code>。</p></div></div>
-    <div class="step"><div><b>接上本機模型（要 AI 分類時才需要）</b><p>到「LLM 設定」頁新增 LM Studio / Ollama 來源，端口以它們畫面上顯示的為準。按「從伺服器載入模型清單」選模型，「測試連線」通過後儲存，馬上生效。</p></div></div>
+    <div class="step"><div><b>接上 AI 模型（要 AI 分類時才需要）</b><p>到「LLM 設定」頁按「＋ 新增模型」：選這台電腦的 LM Studio / Ollama（端口以它們畫面上顯示的為準），或貼上 OpenAI、Claude、Gemini 的金鑰。按「試問一句」確認能用，再按「用它分類」。</p></div></div>
   </div>
 </div></section>
 
@@ -386,14 +386,14 @@ python run.py</pre></div></div>
   <div class="head"><p class="eyebrow">Privacy</p><h2>書籤是你的，留在你的電腦裡</h2><p class="sub">書籤記錄了你看過、在意的東西。這個工具從設計上就不把它們送出去。</p></div>
   <div class="grid">
     <div class="card"><div class="ic"><svg class="i"><use href="#i-shield"/></svg></div><span class="tag">本機執行</span><b>只聽 127.0.0.1</b><span>Flask + SQLite，伺服器只綁在本機位址，資料庫就是一個檔案。沒有帳號、沒有遙測。</span></div>
-    <div class="card"><div class="ic"><svg class="i"><use href="#i-chip"/></svg></div><span class="tag">本機 AI</span><b>不呼叫雲端 AI</b><span>分類用你自己電腦上的 LM Studio / Ollama。只記每次呼叫的秒數和 token 數，不記內容、不記 key。</span></div>
+    <div class="card"><div class="ic"><svg class="i"><use href="#i-chip"/></svg></div><span class="tag">AI 模型</span><b>預設用本機模型</b><span>建議用自己電腦上的 LM Studio / Ollama，書籤不離開電腦。選雲端服務時，畫面會先講清楚：書籤的網址和標題會送到那家公司。金鑰只存在你的電腦、不進 git；只記每次呼叫的秒數和 token 數，不記內容。</span></div>
     <div class="card"><div class="ic"><svg class="i"><use href="#i-scan"/></svg></div><span class="tag">瀏覽器資料</span><b>讀取不改動，寫回先備份</b><span>掃描只讀書籤檔；寫回只在你按下確認後才做，而且先備份原本的書籤檔。</span></div>
     <div class="card"><div class="ic"><svg class="i"><use href="#i-eye"/></svg></div><span class="tag">什麼時候會連網</span><b>只有你要求的時候</b><span>只有勾選「抓取網頁標題 / 描述」時才會連到書籤網址；AI 只連到你在「LLM 設定」裡填的伺服器。</span></div>
   </div>
 </div></section>
 
 <section id="llm"><div class="wrap">
-  <div class="head"><p class="eyebrow">Local LLM</p><h2>接哪一種模型</h2><p class="sub">全部走 OpenAI 相容格式。來源可以設好幾個、排順序；失敗時會停下來問你，不會默默換來源。</p></div>
+  <div class="head"><p class="eyebrow">Models</p><h2>接哪一種模型</h2><p class="sub">可以加好幾個模型：選一個來分類，其他當備用。出錯時會停下來問你；本機模型壞了也不會自己改用雲端。</p></div>
   <div class="tbl"><table>
     <thead><tr><th>來源</th><th>預設網址</th><th>說明</th></tr></thead>
     <tbody>
@@ -401,6 +401,10 @@ python run.py</pre></div></div>
       <tr><td><b>Ollama</b></td><td><code>http://localhost:11434/v1</code></td><td>模型名稱像 <code>qwen3:8b-q8_0</code>；Q6_K 可能要從 Hugging Face 拉。</td></tr>
       <tr><td><b>LLMOP 設定檔</b>（選用）</td><td>設定檔名稱</td><td>本專案只記名稱，key 留在 llmop 自己的使用者資料夾，不進 repo。連結換了按「更換 API 連結」。</td></tr>
       <tr><td><b>LLMOP 明文網址</b></td><td><code>http://127.0.0.1:8781/v1</code></td><td>key 只存在本機、不進 git 的設定檔。</td></tr>
+      <tr><td><b>OpenAI</b>（雲端）</td><td><code>https://api.openai.com/v1</code></td><td>到 OpenAI 網站建立 API 金鑰後貼上。書籤的網址和標題會送到 OpenAI。</td></tr>
+      <tr><td><b>Claude</b>（雲端）</td><td>不用填</td><td>貼上 Anthropic 的 API 金鑰；也可以留空，改用電腦上的 <code>ANTHROPIC_API_KEY</code> 或 <code>ant auth login</code>。書籤會送到 Anthropic。</td></tr>
+      <tr><td><b>Gemini</b>（雲端）</td><td>自動填好</td><td>到 Google AI Studio 拿金鑰。書籤會送到 Google。</td></tr>
+      <tr><td><b>其他相容服務</b>（雲端）</td><td>選了就填好</td><td>OpenRouter、Groq、DeepSeek、Mistral，或自己填網址。</td></tr>
     </tbody>
   </table></div>
   <p style="color:var(--soft);font-size:14px;margin:12px 0 0">思考型模型（如 Qwen3）每次呼叫都給輸出上限 8192，回傳空白會自動加大上限重試，最多兩次。每次呼叫只記秒數、token 數、錯誤類型，不記內容。</p>
@@ -410,9 +414,9 @@ python run.py</pre></div></div>
   <div class="head"><p class="eyebrow">Status</p><h2>做到哪裡了</h2><p class="sub">老實列出來：哪些驗過、哪些還沒。</p></div>
   <div class="status">
     <div class="card"><h3>✅ 已完成</h3><ul>
-      <li>掃描 7 種瀏覽器的本機書籤、增量匯入、同網址合併與位置紀錄</li><li>大表格、標籤定義與確認窗遷移、規則引擎、鎖定</li><li>LLM 設定頁（LM Studio / Ollama / LLMOP）</li><li>分群顯示、寫回瀏覽器、用指定瀏覽器開啟</li><li>匯出 / 回匯 / 備份還原、變更紀錄</li><li>Windows 安裝檔與啟動小視窗；全部功能有自動測試</li></ul></div>
+      <li>掃描 7 種瀏覽器的本機書籤、增量匯入、同網址合併與位置紀錄</li><li>大表格、標籤定義與確認窗遷移、規則引擎、鎖定</li><li>LLM 設定頁：本機、LLMOP、OpenAI、Claude、Gemini 等，每個都能「試問一句」</li><li>分群顯示、寫回瀏覽器、用指定瀏覽器開啟</li><li>匯出 / 回匯 / 備份還原、變更紀錄</li><li>Windows 安裝檔與啟動小視窗；全部功能有自動測試</li></ul></div>
     <div class="card"><h3>🧪 還沒廣泛試過</h3><ul>
-      <li>真的 LM Studio / Ollama 大量分類（測試用模擬模型）；第一次用請先按「測試連線」</li><li>寫回瀏覽器、開啟書籤在各家瀏覽器版本上的表現：先用「增量」、少量書籤試</li><li>macOS / Linux 只有原始碼版</li></ul></div>
+      <li>真的模型大量分類，以及 OpenAI / Claude / Gemini 的實際連線（自動測試用模擬）；第一次用請先按「試問一句」</li><li>寫回瀏覽器、開啟書籤在各家瀏覽器版本上的表現：先用「增量」、少量書籤試</li><li>macOS / Linux 只有原始碼版</li></ul></div>
     <div class="card"><h3>⏳ 之後</h3><ul>
       <li>每個連結自己的「描述」欄、設定 AI 讀哪些欄位、文字型欄位</li><li>可攜專案檔、命令列執行（不開網頁也能跑）</li><li>安裝檔程式碼簽章</li></ul></div>
   </div>
@@ -440,7 +444,7 @@ const SHOTS=[
   {k:'import',t:'匯入',a:'匯入',dark:1,c:'<b>匯入</b>：掃描本機瀏覽器的每個 profile，或上傳任何瀏覽器匯出的書籤檔；先預覽再匯入，重複的網址自動合併。'},
   {k:'schema',t:'標籤定義',a:'標籤定義',dark:1,c:'<b>標籤定義</b>：用 JSON 定義每個欄位的問句、分類、判斷標準和權重。儲存時比對差異，逐項問你要不要改名、清除或重跑。'},
   {k:'rules',t:'規則',a:'標籤定義',dark:0,c:'<b>規則卡片</b>：每個欄位都能寫 if-規則，按「測試規則」先看命中幾筆和範例，不會寫進資料。'},
-  {k:'settings',t:'LLM 設定',a:'LLM 設定',dark:1,c:'<b>LLM 設定</b>：新增 LM Studio / Ollama / LLMOP 來源，自己填網址和端口，從伺服器載入模型清單，Q6 / Q8 一鍵切換，五步連線測試。'},
+  {k:'settings',t:'LLM 設定',a:'LLM 設定',dark:1,c:'<b>LLM 設定</b>：加入這台電腦的 LM Studio / Ollama、LLMOP，或 OpenAI、Claude、Gemini 等雲端服務；選一個來分類，每個都能「試問一句」。選雲端時會先提醒書籤會送到哪家公司。'},
   {k:'clusters',t:'分群',a:'分群顯示',dark:1,c:'<b>分群顯示</b>：選要用哪些標籤欄和權重，自動決定群數；左邊勾選群組，匯出、寫回瀏覽器或直接開啟。'},
   {k:'export',t:'匯出',a:'匯出',dark:1,c:'<b>匯出</b>：寫回瀏覽器（增量 / 覆蓋，先預覽、先備份），或匯出 CSV、Excel、JSON、書籤 HTML；改好的檔案也能回匯。'},
   {k:'history',t:'變更紀錄',a:'變更紀錄',dark:1,c:'<b>變更紀錄</b>：每批動作逐格列出原本、改成、目前的值，勾選要還原的格子；之後又被改過的會標成衝突，預設跳過。'}
