@@ -1,0 +1,30 @@
+# Versions the Windows installer bundles (packaging/build.ps1: pip install -r requirements.txt -c this file).
+# Taken from the development environment the test suite passes in; bump together with a test run.
+# Packages not listed here (openpyxl, regex, ...) get the newest wheel at build time; the exact set that
+# shipped is written to app\packaging\installed-packages.txt inside every installer.
+beautifulsoup4==4.15.0
+blinker==1.9.0
+certifi==2026.11.20
+charset-normalizer==3.5.3
+click==8.5.1
+colorama==0.4.6
+Flask==3.1.3
+idna==3.21
+itsdangerous==2.2.0
+Jinja2==3.1.6
+joblib==1.6.0
+MarkupSafe==3.0.4
+numpy==2.4.6
+requests==2.34.2
+scikit-learn==1.9.1
+scipy==1.17.1
+soupsieve==4.1.4
+threadpoolctl==3.8.0
+typing_extensions==4.16.0
+urllib3==2.8.0
+Werkzeug==3.1.9
+cloudpickle==3.1.3
+et_xmlfile==2.0.0
+narwhals==2.31.0
+openpyxl==3.1.5
+regex==2026.12.31

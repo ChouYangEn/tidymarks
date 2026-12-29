@@ -1,0 +1,60 @@
+# Tests on every push / pull request; on a tag vX.Y.Z also builds the Windows installer
+# (packaging/build.ps1) and attaches it to a DRAFT GitHub release - check the notes, then press Publish
+# (docs/RELEASE.md). "Run workflow" (workflow_dispatch) builds the installer as a workflow artifact only.
+name: ci-release
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*.*.*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install
+        run: python -m pip install -r requirements.txt
+      - name: Tests (fake LLM backend, no model needed)
+        run: python -m pytest -q
+
+  installer:
+    needs: test
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tag matches VERSION
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $v = (Get-Content VERSION -Raw).Trim()
+          if ("v$v" -ne "${{ github.ref_name }}") { throw "tag ${{ github.ref_name }} does not match VERSION $v" }
+      - name: Build installer
+        shell: powershell
+        run: powershell -ExecutionPolicy Bypass -File packaging\build.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BookmarkTagger-Setup
+          path: packaging/dist/*
+          if-no-files-found: error
+      - name: Draft release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          name: Bookmark Tagger ${{ github.ref_name }}
+          files: |
+            packaging/dist/BookmarkTagger-Setup-*.exe
+            packaging/dist/BookmarkTagger-Setup-*.exe.sha256

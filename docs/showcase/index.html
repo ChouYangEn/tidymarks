@@ -136,6 +136,21 @@ th{font-size:13px;color:var(--soft);background:var(--bg2)}
 tr:last-child td{border-bottom:0}
 td code{white-space:nowrap}
 
+.locs{background:var(--card);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);padding:18px;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1.15fr);gap:12px;align-items:center}
+@media (max-width:560px){.locs{grid-template-columns:minmax(0,1fr)}.locs .arrow{transform:rotate(90deg);justify-self:center}}
+.locs .src{display:flex;flex-direction:column;gap:6px}
+.locs .src span{font-size:12.5px;line-height:1.4;padding:7px 9px;border-radius:8px;background:var(--bg2);overflow-wrap:anywhere}
+.locs .row1{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--bg)}
+.locs .row1>b{display:block;font-size:13.5px;overflow-wrap:anywhere}
+.locs ul{margin:8px 0 0;padding-left:16px;font-size:12.5px;color:var(--soft)}
+.locs .gone{opacity:.62;text-decoration:line-through}
+.locs li.gone{text-decoration:none}
+.locs li em{font-style:normal;font-size:11px;color:var(--rule);border:1px solid color-mix(in srgb,var(--rule) 40%,transparent);border-radius:5px;padding:0 5px;margin-left:4px}
+.dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;max-width:920px;margin:0 auto 34px}
+@media (max-width:760px){.dl{grid-template-columns:minmax(0,1fr)}}
+.dl .card b{font-size:18px}
+.dl .card ol{margin:6px 0 0;padding-left:20px;font-size:14px;color:var(--soft)}
+.dl .card li{margin:3px 0}
 .status{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
 @media (max-width:860px){.status{grid-template-columns:minmax(0,1fr)}}
 .status .card h3{margin:0 0 4px;font-size:16px}
@@ -172,16 +187,21 @@ dialog.lb button{position:fixed;top:14px;right:18px;font:600 15px var(--body);ba
   <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></symbol>
   <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
   <symbol id="i-gh" viewBox="0 0 24 24"><path d="M9 19c-4 1.5-4-2-6-2.5M15 21v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12 12 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21"/></symbol>
+  <symbol id="i-scan" viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M4 12h16"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-6-5.3-6-10a6 6 0 0 1 12 0c0 4.7-6 10-6 10z"/><circle cx="12" cy="11" r="2.2"/></symbol>
+  <symbol id="i-open" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18M12 13h5M14.5 10.5 17 13l-2.5 2.5"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></symbol>
   <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
 </svg>
 
 <header class="top"><div class="wrap">
   <a class="logo" href="#top"><span class="mark"><svg class="i"><use href="#i-book"/></svg></span>Bookmark Tagger</a>
-  <span class="pill">第 1 階段完成</span>
+  <span class="pill">v0.1 · 早期版本</span>
   <nav>
     <a class="sec" href="#what">功能</a>
+    <a class="sec" href="#sync">匯入與寫回</a>
     <a class="sec" href="#screens">畫面</a>
-    <a class="sec" href="#rules">規則</a>
+    <a class="sec" href="#privacy">隱私</a>
     <a class="sec" href="#install">安裝</a>
     <a class="gh" href="https://github.com/ChouYangEn/chrome_bookmark_cleaner" target="_blank" rel="noopener"><svg class="i"><use href="#i-gh"/></svg>GitHub</a>
   </nav>
@@ -192,11 +212,11 @@ dialog.lb button{position:fixed;top:14px;right:18px;font:600 15px var(--body);ba
  <div class="wrap split">
   <div>
     <p class="eyebrow">Bookmark Tagger · 書籤整理器</p>
-    <h1>書籤一團亂？<br><em>丟進來，整理好再帶走</em></h1>
-    <p class="lede">把 Chrome / Google 書籤匯入成一張大表格，用你自己定義的問句當欄位，讓規則和本機 AI 幫每一筆上標籤，再自動分群成乾淨的資料夾，一鍵匯回 Chrome 或 Firefox。全部在你自己的電腦上跑。</p>
+    <h1>書籤散在好幾個瀏覽器？<br><em>一次收齊，整理好再寫回去</em></h1>
+    <p class="lede">一鍵掃描本機 Chrome、Edge、Firefox、Tor、DuckDuckGo 的每個 profile，收成一張大表格；規則和本機 AI 依你定義的欄位幫每一筆上標籤，自動分群成乾淨的資料夾，再寫回你指定的瀏覽器。全部在你自己的電腦上跑，書籤不上傳。</p>
     <div class="cta">
-      <a class="btn primary" href="#screens"><svg class="i"><use href="#i-eye"/></svg>看畫面</a>
-      <a class="btn" href="#install"><svg class="i"><use href="#i-in"/></svg>怎麼裝</a>
+      <a class="btn primary" href="#install"><svg class="i"><use href="#i-in"/></svg>下載 Windows 安裝檔</a>
+      <a class="btn" href="#screens"><svg class="i"><use href="#i-eye"/></svg>看畫面</a>
       <a class="btn" href="https://github.com/ChouYangEn/chrome_bookmark_cleaner" target="_blank" rel="noopener"><svg class="i"><use href="#i-gh"/></svg>GitHub</a>
     </div>
   </div>
@@ -209,7 +229,7 @@ dialog.lb button{position:fixed;top:14px;right:18px;font:600 15px var(--body);ba
         <li>Let's build GPT… <small>· 稍後</small></li>
         <li>github.com/sveltejs <small>· 雜</small></li>
         <li>Netflix <small>· 書籤列</small></li>
-        <li>203.0.113.25 <small>· ???</small></li>
+        <li>192.168.1.20:8080 <small>· ???</small></li>
       </ul>
     </div>
     <div class="arrow"><svg class="i"><use href="#i-arrow"/></svg></div>
@@ -218,49 +238,75 @@ dialog.lb button{position:fixed;top:14px;right:18px;font:600 15px var(--body);ba
       <ul class="clean">
         <li class="fold"><b><svg class="i"><use href="#i-folder"/></svg>程式開發 · 參考資料</b><span class="tg ai">AI 程式碼庫</span><span class="tg mn">✎ 文件</span></li>
         <li class="fold"><b><svg class="i"><use href="#i-folder"/></svg>AI / 機器學習 · 稍後閱讀</b><span class="tg ai">AI 影片 / 課程</span></li>
-        <li class="fold"><b><svg class="i"><use href="#i-folder"/></svg>實驗室內網</b><span class="tg rl">規則 lab-ip</span></li>
+        <li class="fold"><b><svg class="i"><use href="#i-folder"/></svg>家裡的內網服務</b><span class="tg rl">規則 lan-ip</span></li>
       </ul>
     </div>
   </div>
  </div>
  <div class="wrap">
   <div class="chips">
-    <span class="chip">匯入 <b>Chrome HTML</b> / <b>Bookmarks JSON</b></span>
-    <span class="chip">匯出 <b>Chrome</b> · <b>Firefox</b></span>
+    <span class="chip">掃描 <b>Chrome</b> · <b>Edge</b> · <b>Brave</b> · <b>Vivaldi</b> · <b>Firefox</b> · <b>Tor</b> · <b>DuckDuckGo</b></span>
+    <span class="chip">寫回 <b>增量</b> / <b>覆蓋</b> · 先自動備份</span>
     <span class="chip">本機模型 <b>LM Studio</b> · <b>Ollama</b></span>
-    <span class="chip">閘道 <b>LLMOP</b></span>
+    <span class="chip"><b>Windows 安裝檔</b> · 不用裝 Python</span>
     <span class="chip"><b>Python</b> · Flask · SQLite</span>
-    <span class="chip">🧪 尚未接過真的本機模型實測</span>
   </div>
  </div>
 </div>
 
 <section id="flow" class="alt"><div class="wrap">
-  <div class="head"><p class="eyebrow">How it works</p><h2>五步，從一團亂到一棵乾淨的資料夾樹</h2><p class="sub">每一步都能回頭改：改欄位、重跑某一欄、還原某幾格，都不用從頭來。</p></div>
+  <div class="head"><p class="eyebrow">How it works</p><h2>五步，從好幾個瀏覽器的一團亂，到一棵乾淨的資料夾樹</h2><p class="sub">每一步都能回頭改：改欄位、重跑某一欄、還原某幾格、再掃描一次，都不用從頭來。</p></div>
   <div class="flow">
-    <div><b>匯入</b><span>上傳書籤檔，網址、名稱、資料夾、帳號、加入時間自動變成固定欄位。</span></div>
+    <div><b>掃描匯入</b><span>一鍵讀取本機每個瀏覽器、每個 profile 的書籤，先預覽再匯入；之後再掃只加新的。</span></div>
     <div><b>定義欄位</b><span>在 JSON 裡寫「問句 + 分類 + 判斷標準」，每個問句就是表格的一欄。</span></div>
     <div><b>上標籤</b><span>規則先跑（快、不花 AI），剩下的交給本機 AI；你手動改的永遠最大。</span></div>
     <div><b>分群</b><span>標籤轉向量、PCA 降維、自動分群，依最常見的標籤幫資料夾取名。</span></div>
-    <div><b>帶走</b><span>勾選群組匯出書籤檔，或匯出 CSV / Excel / JSON 拿去別處整理。</span></div>
+    <div><b>寫回、開啟</b><span>整理好的寫回指定瀏覽器（增量或覆蓋），或直接用某個 profile 打開一整組書籤。</span></div>
   </div>
 </div></section>
 
 <section id="what"><div class="wrap">
-  <div class="head"><p class="eyebrow">What it does</p><h2>它能幫你做什麼</h2><p class="sub">七個頁面，各管一件事。介面有淺色和深色兩種，跟著系統切換。</p></div>
+  <div class="head"><p class="eyebrow">What it does</p><h2>它能幫你做什麼</h2><p class="sub">八個頁面，各管一件事。介面有淺色和深色兩種，跟著系統切換。</p></div>
   <div class="grid">
-    <div class="card"><div class="ic"><svg class="i"><use href="#i-in"/></svg></div><span class="tag">匯入</span><b>書籤直接變表格</b><span>Chrome「匯出書籤」的 HTML，或設定檔裡的 Bookmarks JSON 都能吃，有時間資訊就一起存。</span><span class="ex">bookmarks.html → 31 筆</span></div>
-    <div class="card"><div class="ic"><svg class="i"><use href="#i-table"/></svg></div><span class="tag">大表格</span><b>一眼看完、直接改</b><span>標籤欄用下拉選單改；AI 填的標「AI」、規則填的是橘色、手動改的標「✎」。每欄都能單獨重跑。</span><span class="ex">勾選列 → 用 AI 重算並鎖定</span></div>
-    <div class="card"><div class="ic"><svg class="i"><use href="#i-tag"/></svg></div><span class="tag">標籤定義</span><b>欄位全由 JSON 注入</b><span>改分類名稱、刪分類、改判斷標準，儲存時逐項用確認窗問你要不要套用到現有資料。</span><span class="ex">「好貓咪圖片」→「小貓咪圖片」？</span></div>
-    <div class="card"><div class="ic"><svg class="i"><use href="#i-rule"/></svg></div><span class="tag">規則引擎</span><b>if 網址含…就標成…</b><span>contains、正則、網域、IP 網段、資料夾路徑、引用其他欄位，可 and / or / not 組合，儲存前先試跑。</span><span class="ex">ip_in 203.0.113.0/24 → 實驗室內網</span></div>
-    <div class="card"><div class="ic"><svg class="i"><use href="#i-chip"/></svg></div><span class="tag">LLM 設定</span><b>在網頁上接本機模型</b><span>LM Studio、Ollama、LLMOP 設定檔都能設，可排優先順序；Q6 / Q8 一鍵切換；五步連線測試告訴你哪裡壞。</span><span class="ex">🧪 尚未接真機實測</span></div>
-    <div class="card"><div class="ic"><svg class="i"><use href="#i-cluster"/></svg></div><span class="tag">分群顯示</span><b>相似的自動放一起</b><span>PCA 降維加分群，群數自動決定；大群再分子資料夾；每頁 20 筆，按時間或字母排；附 2D 散佈圖。</span><span class="ex">6 個資料夾 · 輪廓係數 0.30</span></div>
-    <div class="card"><div class="ic"><svg class="i"><use href="#i-out"/></svg></div><span class="tag">匯出 / 回匯</span><b>拿出去整理，再拿回來</b><span>CSV（Excel 打開不亂碼）、Excel、JSON、統計交叉表、給外部 AI 的待分類檔；回匯前先預覽，不蓋掉手動標籤。</span><span class="ex">勾 2 個群組 → bookmarks.html</span></div>
+    <div class="card"><div class="ic"><svg class="i"><use href="#i-scan"/></svg></div><span class="tag">掃描本機瀏覽器</span><b>不用一個個「匯出書籤」</b><span>自動找到 Chrome、Edge、Brave、Vivaldi、Firefox、Tor、DuckDuckGo 的每個 profile，勾選後一次收進來；可攜版 Tor 可以手動指定資料夾。</span><span class="ex">7 種瀏覽器 · 每個 profile 一個來源</span></div>
+    <div class="card"><div class="ic"><svg class="i"><use href="#i-pin"/></svg></div><span class="tag">一個網址一筆</span><b>重複的自動合併，位置全記得</b><span>同一個網址放在三個資料夾、兩個帳號，表格裡只有一列、標籤只決定一次，所有位置都列在旁邊。</span><span class="ex">github.com · 3 個位置</span></div>
+    <div class="card"><div class="ic"><svg class="i"><use href="#i-table"/></svg></div><span class="tag">大表格</span><b>一眼看完、直接改</b><span>標籤欄用下拉選單改；AI 填的標藍、規則填的是橘色、手動改的是綠色並自動上鎖。每欄都能單獨重跑。</span><span class="ex">勾選列 → 用 AI 重算並鎖定</span></div>
+    <div class="card"><div class="ic"><svg class="i"><use href="#i-tag"/></svg></div><span class="tag">標籤定義</span><b>欄位全由 JSON 注入</b><span>改分類名稱、刪分類、改判斷標準，儲存時逐項用確認窗問你要不要套用到現有資料。預設定義隨程式附上，你的修改另存。</span><span class="ex">「好貓咪圖片」→「小貓咪圖片」？</span></div>
+    <div class="card"><div class="ic"><svg class="i"><use href="#i-rule"/></svg></div><span class="tag">規則引擎</span><b>if 網址含…就標成…</b><span>contains、正則、網域、IP 網段、資料夾路徑、引用其他欄位，可 and / or / not 組合，儲存前先試跑。</span><span class="ex">ip_in 192.168.0.0/16 → 內網服務</span></div>
+    <div class="card"><div class="ic"><svg class="i"><use href="#i-chip"/></svg></div><span class="tag">本機 AI</span><b>在網頁上接本機模型</b><span>LM Studio、Ollama（或你自己的 LLMOP 閘道）都能設，可排優先順序；Q6 / Q8 一鍵切換；五步連線測試告訴你哪裡壞。</span><span class="ex">失敗會停下來問你，不默默換來源</span></div>
+    <div class="card"><div class="ic"><svg class="i"><use href="#i-cluster"/></svg></div><span class="tag">分群顯示</span><b>相似的自動放一起</b><span>PCA 降維加分群，群數自動決定；大群再分子資料夾；附 2D 散佈圖。</span><span class="ex">6 個資料夾 · 輪廓係數 0.30</span></div>
+    <div class="card"><div class="ic"><svg class="i"><use href="#i-out"/></svg></div><span class="tag">寫回瀏覽器</span><b>整理完直接放回去</b><span>選瀏覽器和 profile，用「增量」只放進選的書籤，或「覆蓋」讓它變成整理後的樣子；先預覽，寫回前自動備份。</span><span class="ex">Edge · Profile 2 · 增量</span></div>
+    <div class="card"><div class="ic"><svg class="i"><use href="#i-open"/></svg></div><span class="tag">開啟</span><b>用指定瀏覽器打開一整組</b><span>勾幾筆或整個分群，選瀏覽器、profile、一般或無痕，同一個視窗或分開、前景或背景、目前的虛擬桌面。</span><span class="ex">Firefox · 無痕 · 背景 · 同一視窗</span></div>
     <div class="card"><div class="ic"><svg class="i"><use href="#i-history"/></svg></div><span class="tag">變更紀錄</span><b>看得到改了什麼，挑著還原</b><span>不是 Ctrl+Z 全部倒回：每批動作逐格列出「原本 → 改成 → 目前」，勾選幾格還原，衝突的預設跳過。</span><span class="ex">還原本身也能再還原</span></div>
   </div>
 </div></section>
 
-<section id="screens" class="alt"><div class="wrap">
+<section id="sync" class="alt"><div class="wrap">
+  <div class="head"><p class="eyebrow">Import &amp; write back</p><h2>慢慢整理也不怕：收進來不會重複，刪掉的也不會丟</h2><p class="sub">匯入是增量的，可以隨時再掃一次；整理好的部分隨時寫回去，沒整理完的留在這裡。</p></div>
+  <div class="two">
+    <div class="locs" role="img" aria-label="示意圖：同一個網址在三個位置被收成一列，其中一個位置已從瀏覽器移除">
+      <div class="src"><span><b>Chrome</b> · Profile 1 · 書籤列/Dev</span><span><b>Edge</b> · Default · 稍後閱讀</span><span class="gone"><b>Firefox</b> · default-release · 雜</span></div>
+      <div class="arrow"><svg class="i"><use href="#i-arrow"/></svg></div>
+      <div class="row1">
+        <b>github.com/sveltejs/svelte</b>
+        <span class="tg ai">AI 程式碼庫</span><span class="tg mn">✎ 程式開發</span>
+        <ul>
+          <li>Chrome · Profile 1 · 書籤列/Dev</li>
+          <li>Edge · Default · 稍後閱讀</li>
+          <li class="gone">Firefox · 雜 <em>已從瀏覽器移除</em></li>
+        </ul>
+      </div>
+    </div>
+    <div class="ladder">
+      <div><span class="n" style="background:#4f46e5">1</span><div><b>同一網址只算一筆</b><span>不同資料夾、不同帳號的重複一起合併；標籤只決定一次，所有位置都記下來。</span></div></div>
+      <div><span class="n" style="background:#4f46e5">2</span><div><b>再掃描只加新的</b><span>之前的標籤、手動決定都不動；新加的書籤進來等你分類。</span></div></div>
+      <div><span class="n" style="background:#4f46e5">3</span><div><b>瀏覽器刪掉的會留著</b><span>標成「已從瀏覽器移除」，不會因為你在瀏覽器裡清掉就消失；放回去之後標記自動取消。</span></div></div>
+      <div><span class="n" style="background:#047857">4</span><div><b>寫回：增量或覆蓋</b><span>增量只放進你選的書籤；覆蓋讓那個 profile 變成整理後的樣子。都會先預覽、先備份。</span></div></div>
+    </div>
+  </div>
+</div></section>
+
+<section id="screens"><div class="wrap">
   <div class="head"><p class="eyebrow">Screens</p><h2>實際畫面</h2><p class="sub">點圖可以放大。截圖用的是示範資料：範例網址加上手動設定的示範標籤，不是真的跑 AI 的結果。</p></div>
   <div class="tabs" role="tablist" id="tabs"></div>
   <div class="tone" id="tone">畫面色調：<button data-t="auto" aria-pressed="true">跟著系統</button><button data-t="light" aria-pressed="false">淺色</button><button data-t="dark" aria-pressed="false">深色</button></div>
@@ -272,7 +318,7 @@ dialog.lb button{position:fixed;top:14px;right:18px;font:600 15px var(--body);ba
   <p class="note" id="lightOnly" hidden>這張只有淺色版截圖。</p>
 </div></section>
 
-<section id="rules"><div class="wrap">
+<section id="rules" class="alt"><div class="wrap">
   <div class="head"><p class="eyebrow">Who decides</p><h2>誰說了算：你的決定永遠最大</h2><p class="sub">同一格可能同時被你、規則、AI 想填。順序固定，不會互相蓋來蓋去。</p></div>
   <div class="two">
     <div class="ladder">
@@ -285,10 +331,10 @@ dialog.lb button{position:fixed;top:14px;right:18px;font:600 15px var(--body);ba
     <div>
 <pre id="rulejson"><button class="copy" data-copy="rulejson">複製</button><span class="c">// 標籤定義 → 某個欄位 → 規則</span>
 {
-  <span class="k">"id"</span>: <span class="s">"lab-ip"</span>,
-  <span class="k">"when"</span>: { <span class="k">"field"</span>: <span class="s">"url"</span>, <span class="k">"op"</span>: <span class="s">"contains"</span>,
-            <span class="k">"value"</span>: <span class="s">"203.0.113.25"</span> },
-  <span class="k">"then"</span>: { <span class="k">"set"</span>: <span class="s">"實驗室內網"</span> }
+  <span class="k">"id"</span>: <span class="s">"lan-ip"</span>,
+  <span class="k">"when"</span>: { <span class="k">"field"</span>: <span class="s">"host"</span>, <span class="k">"op"</span>: <span class="s">"ip_in"</span>,
+            <span class="k">"value"</span>: [<span class="s">"192.168.0.0/16"</span>] },
+  <span class="k">"then"</span>: { <span class="k">"set"</span>: <span class="s">"內網服務"</span> }
 }
 
 <span class="c">// 組合條件：GitHub 上、而且在「工作」資料夾底下</span>
@@ -305,21 +351,40 @@ dialog.lb button{position:fixed;top:14px;right:18px;font:600 15px var(--body);ba
   </div>
 </div></section>
 
-<section id="install" class="alt"><div class="wrap">
-  <div class="head"><p class="eyebrow">Install</p><h2>怎麼裝</h2><p class="sub">需要 Python 3.10 以上（建議 3.12）。Windows、macOS、Linux 都可以。</p></div>
+<section id="install"><div class="wrap">
+  <div class="head"><p class="eyebrow">Install</p><h2>兩種裝法，挑一種</h2><p class="sub">Windows 使用者建議直接用安裝檔；想看原始碼、或在 macOS / Linux 上跑，用 Python。</p></div>
+  <div class="dl">
+    <div class="card"><div class="ic"><svg class="i"><use href="#i-in"/></svg></div><span class="tag">方法一 · Windows 10 / 11</span><b>安裝檔，不用裝 Python</b>
+      <ol><li>到 GitHub 的 Releases 下載 <code>BookmarkTagger-Setup-x.y.z.exe</code>，雙擊安裝，不需要系統管理員。</li>
+      <li>出現「Windows 已保護您的電腦」→「其他資訊」→「仍要執行」（安裝檔沒有簽章，可用附的 .sha256 核對）。</li>
+      <li>從開始功能表開 <b>Bookmark Tagger</b>：一個小視窗加上自動打開的瀏覽器。關掉小視窗就結束。</li></ol>
+      <a class="btn primary" style="margin-top:12px;align-self:flex-start" href="https://github.com/ChouYangEn/chrome_bookmark_cleaner/releases/latest" target="_blank" rel="noopener"><svg class="i"><use href="#i-in"/></svg>前往下載</a></div>
+    <div class="card"><div class="ic"><svg class="i"><use href="#i-gh"/></svg></div><span class="tag">方法二 · Python 3.10+</span><b>從原始碼執行</b>
+      <ol><li><code>git clone</code> 專案（指令在下面）。</li>
+      <li>Windows：雙擊 <code>start.bat</code>，第一次會自動建環境、裝套件，然後打開瀏覽器。</li>
+      <li>macOS / Linux：建 venv、<code>pip install -r requirements.txt</code>、<code>python run.py</code>。</li></ol></div>
+  </div>
   <div class="steps">
     <div class="step"><div><b>下載專案</b>
 <pre id="c1"><button class="copy" data-copy="c1">複製</button>git clone https://github.com/ChouYangEn/chrome_bookmark_cleaner.git
 cd chrome_bookmark_cleaner</pre></div></div>
-    <div class="step"><div><b>建虛擬環境、裝套件</b><p>Windows 改用 <code>py -3.12 -m venv .venv</code> 和 <code>.venv\Scripts\activate</code>。</p>
+    <div class="step"><div><b>建虛擬環境、裝套件、啟動</b><p>Windows 直接雙擊 <code>start.bat</code> 就會做完這一步。看到 <code>Running on http://127.0.0.1:5000</code> 就打開瀏覽器。</p>
 <pre id="c2"><button class="copy" data-copy="c2">複製</button>python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install --upgrade pip
-pip install -r requirements.txt</pre></div></div>
-    <div class="step"><div><b>啟動</b><p>看到 <code>Running on http://127.0.0.1:5000</code> 就打開瀏覽器。那行 development server 的提醒是 Flask 固定會印的，自己用沒問題。</p>
-<pre id="c3"><button class="copy" data-copy="c3">複製</button>python run.py</pre></div></div>
-    <div class="step"><div><b>接上本機模型</b><p>到「LLM 設定」頁新增來源，端口號以 LM Studio / Ollama 畫面上顯示的為準。按「從伺服器載入模型清單」選模型，「測試連線」通過後儲存，馬上生效。</p></div></div>
-    <div class="step"><div><b>匯入你的書籤</b><p>Chrome：書籤管理員 → 右上角 ⋮ → 匯出書籤，再到「匯入」頁上傳。想先試試，可以用 repo 附的 <code>data/sample_bookmarks.html</code>。</p></div></div>
+pip install -r requirements.txt
+python run.py</pre></div></div>
+    <div class="step"><div><b>掃描你的書籤</b><p>到「匯入」頁按「掃描本機瀏覽器」，勾選要收的 profile，先預覽再匯入。想先試試，可以上傳 repo 附的 <code>data/sample_bookmarks.html</code>。</p></div></div>
+    <div class="step"><div><b>接上本機模型（要 AI 分類時才需要）</b><p>到「LLM 設定」頁新增 LM Studio / Ollama 來源，端口以它們畫面上顯示的為準。按「從伺服器載入模型清單」選模型，「測試連線」通過後儲存，馬上生效。</p></div></div>
+  </div>
+</div></section>
+
+<section id="privacy" class="alt"><div class="wrap">
+  <div class="head"><p class="eyebrow">Privacy</p><h2>書籤是你的，留在你的電腦裡</h2><p class="sub">書籤記錄了你看過、在意的東西。這個工具從設計上就不把它們送出去。</p></div>
+  <div class="grid">
+    <div class="card"><div class="ic"><svg class="i"><use href="#i-shield"/></svg></div><span class="tag">本機執行</span><b>只聽 127.0.0.1</b><span>Flask + SQLite，伺服器只綁在本機位址，資料庫就是一個檔案。沒有帳號、沒有遙測。</span></div>
+    <div class="card"><div class="ic"><svg class="i"><use href="#i-chip"/></svg></div><span class="tag">本機 AI</span><b>不呼叫雲端 AI</b><span>分類用你自己電腦上的 LM Studio / Ollama。只記每次呼叫的秒數和 token 數，不記內容、不記 key。</span></div>
+    <div class="card"><div class="ic"><svg class="i"><use href="#i-scan"/></svg></div><span class="tag">瀏覽器資料</span><b>讀取不改動，寫回先備份</b><span>掃描只讀書籤檔；寫回只在你按下確認後才做，而且先備份原本的書籤檔。</span></div>
+    <div class="card"><div class="ic"><svg class="i"><use href="#i-eye"/></svg></div><span class="tag">什麼時候會連網</span><b>只有你要求的時候</b><span>只有勾選「抓取網頁標題 / 描述」時才會連到書籤網址；AI 只連到你在「LLM 設定」裡填的伺服器。</span></div>
   </div>
 </div></section>
 
@@ -330,7 +395,7 @@ pip install -r requirements.txt</pre></div></div>
     <tbody>
       <tr><td><b>LM Studio</b></td><td><code>http://localhost:1234/v1</code></td><td>要先在 Developer → Server 按 Start Server；端口以畫面為準。本機不用 API key。</td></tr>
       <tr><td><b>Ollama</b></td><td><code>http://localhost:11434/v1</code></td><td>模型名稱像 <code>qwen3:8b-q8_0</code>；Q6_K 可能要從 Hugging Face 拉。</td></tr>
-      <tr><td><b>LLMOP 設定檔</b>（推薦）</td><td>設定檔名稱</td><td>本專案只記名稱，key 留在 llmop 自己的使用者資料夾，不進 repo。連結換了按「更換 API 連結」。</td></tr>
+      <tr><td><b>LLMOP 設定檔</b>（選用）</td><td>設定檔名稱</td><td>本專案只記名稱，key 留在 llmop 自己的使用者資料夾，不進 repo。連結換了按「更換 API 連結」。</td></tr>
       <tr><td><b>LLMOP 明文網址</b></td><td><code>http://127.0.0.1:8781/v1</code></td><td>key 只存在本機、不進 git 的設定檔。</td></tr>
     </tbody>
   </table></div>
@@ -341,26 +406,26 @@ pip install -r requirements.txt</pre></div></div>
   <div class="head"><p class="eyebrow">Status</p><h2>做到哪裡了</h2><p class="sub">老實列出來：哪些驗過、哪些還沒。</p></div>
   <div class="status">
     <div class="card"><h3>✅ 已完成</h3><ul>
-      <li>匯入、大表格、標籤定義與確認窗遷移</li><li>規則引擎、鎖定與覆蓋</li><li>LLM 設定頁（LM Studio / Ollama / LLMOP）</li><li>分群顯示、勾選群組匯出書籤</li><li>匯出 / 回匯 / 備份還原、變更紀錄</li><li>244 個自動測試通過，主要流程用瀏覽器走過</li></ul></div>
-    <div class="card"><h3>🧪 未實測</h3><ul>
-      <li>還沒接過真的 LM Studio / Ollama 跑分類（測試都用模擬模型）</li><li>Qwen 的模型名稱是暫定值，第一次用請從模型清單選</li><li>Qwen 的回傳格式能否正確解析，請先按「測試連線」</li></ul></div>
-    <div class="card"><h3>⏳ 尚未完成</h3><ul>
-      <li>第 2 階段：每個連結自己的「描述」欄、設定 AI 讀哪些欄位、文字型欄位</li><li>第 3 階段：可攜專案檔、命令列執行（不開網頁也能跑）</li></ul></div>
+      <li>掃描 7 種瀏覽器的本機書籤、增量匯入、同網址合併與位置紀錄</li><li>大表格、標籤定義與確認窗遷移、規則引擎、鎖定</li><li>LLM 設定頁（LM Studio / Ollama / LLMOP）</li><li>分群顯示、寫回瀏覽器、用指定瀏覽器開啟</li><li>匯出 / 回匯 / 備份還原、變更紀錄</li><li>Windows 安裝檔與啟動小視窗；全部功能有自動測試</li></ul></div>
+    <div class="card"><h3>🧪 還沒廣泛試過</h3><ul>
+      <li>真的 LM Studio / Ollama 大量分類（測試用模擬模型）；第一次用請先按「測試連線」</li><li>寫回瀏覽器、開啟書籤在各家瀏覽器版本上的表現：先用「增量」、少量書籤試</li><li>macOS / Linux 只有原始碼版</li></ul></div>
+    <div class="card"><h3>⏳ 之後</h3><ul>
+      <li>每個連結自己的「描述」欄、設定 AI 讀哪些欄位、文字型欄位</li><li>可攜專案檔、命令列執行（不開網頁也能跑）</li><li>安裝檔程式碼簽章</li></ul></div>
   </div>
 </div></section>
 
 <section><div class="wrap">
   <div class="promo">
-    <div><h2>原始碼、文件、範例書籤都在 GitHub</h2><p>Python · Flask · SQLite · scikit-learn。說明文件在 <code>docs/</code>。</p></div>
+    <div><h2>把書籤整理這件事，交給它慢慢做完</h2><p>Windows 安裝檔、原始碼、文件、範例書籤都在 GitHub。說明文件在 <code>docs/</code>。</p></div>
     <div class="cta">
-      <a class="btn" href="https://github.com/ChouYangEn/chrome_bookmark_cleaner" target="_blank" rel="noopener"><svg class="i"><use href="#i-gh"/></svg>前往 GitHub</a>
-      <a class="btn ghost" href="#install">怎麼裝</a>
+      <a class="btn" href="https://github.com/ChouYangEn/chrome_bookmark_cleaner/releases/latest" target="_blank" rel="noopener"><svg class="i"><use href="#i-in"/></svg>下載安裝檔</a>
+      <a class="btn ghost" href="https://github.com/ChouYangEn/chrome_bookmark_cleaner" target="_blank" rel="noopener"><svg class="i"><use href="#i-gh"/></svg>GitHub</a>
     </div>
   </div>
 </div></section>
 </main>
 
-<footer>Bookmark Tagger 書籤整理器 · 截圖為示範資料 · 本頁原始檔在 repo 的 <code>docs/showcase/</code></footer>
+<footer>Bookmark Tagger 書籤整理器 · 截圖為示範資料（範例網址，不是任何人的真實書籤） · 本頁原始檔在 repo 的 <code>docs/showcase/</code><br><span lang="en">A local, privacy-first bookmark organiser: scan every browser profile, tag with rules + a local LLM, cluster, write back.</span></footer>
 
 <dialog class="lb" id="lb"><button id="lbClose">關閉 ✕</button><img id="lbImg" alt=""></dialog>
 
@@ -368,12 +433,12 @@ pip install -r requirements.txt</pre></div></div>
 const SHOTS=[
   {k:'table',t:'表格',a:'表格',dark:1,c:'<b>大表格</b>：固定欄位（名稱、網址、資料夾、帳號、加入時間）後面接你定義的標籤欄。藍色是 AI、橘色是規則、綠色是手動；每欄標題有「重新執行此欄」。'},
   {k:'table-menu',t:'勾選列動作',a:'表格',dark:0,c:'<b>勾選列動作</b>：用 AI 重算並鎖定（覆蓋規則）、只套用規則、依預設流程重算、解除鎖定。'},
-  {k:'import',t:'匯入',a:'匯入',dark:1,c:'<b>匯入</b>：上傳 Chrome 匯出的書籤 HTML，或設定檔裡的 Bookmarks JSON，可以標記來自哪個帳號。'},
+  {k:'import',t:'匯入',a:'匯入',dark:1,c:'<b>匯入</b>：掃描本機瀏覽器的每個 profile，或上傳任何瀏覽器匯出的書籤檔；先預覽再匯入，重複的網址自動合併。'},
   {k:'schema',t:'標籤定義',a:'標籤定義',dark:1,c:'<b>標籤定義</b>：用 JSON 定義每個欄位的問句、分類、判斷標準和權重。儲存時比對差異，逐項問你要不要改名、清除或重跑。'},
   {k:'rules',t:'規則',a:'標籤定義',dark:0,c:'<b>規則卡片</b>：每個欄位都能寫 if-規則，按「測試規則」先看命中幾筆和範例，不會寫進資料。'},
   {k:'settings',t:'LLM 設定',a:'LLM 設定',dark:1,c:'<b>LLM 設定</b>：新增 LM Studio / Ollama / LLMOP 來源，自己填網址和端口，從伺服器載入模型清單，Q6 / Q8 一鍵切換，五步連線測試。'},
-  {k:'clusters',t:'分群',a:'分群顯示',dark:1,c:'<b>分群顯示</b>：選要用哪些標籤欄和權重，自動決定群數；左邊勾選群組，按一下匯出成 Chrome / Firefox 都能匯入的書籤檔。'},
-  {k:'export',t:'匯出 / 回匯',a:'匯出 / 回匯',dark:1,c:'<b>匯出 / 回匯</b>：CSV、Excel、JSON、統計交叉表、給外部 AI 的待分類檔；回匯先預覽會更新幾筆，再確認寫入。'},
+  {k:'clusters',t:'分群',a:'分群顯示',dark:1,c:'<b>分群顯示</b>：選要用哪些標籤欄和權重，自動決定群數；左邊勾選群組，匯出、寫回瀏覽器或直接開啟。'},
+  {k:'export',t:'匯出',a:'匯出',dark:1,c:'<b>匯出</b>：寫回瀏覽器（增量 / 覆蓋，先預覽、先備份），或匯出 CSV、Excel、JSON、書籤 HTML；改好的檔案也能回匯。'},
   {k:'history',t:'變更紀錄',a:'變更紀錄',dark:1,c:'<b>變更紀錄</b>：每批動作逐格列出原本、改成、目前的值，勾選要還原的格子；之後又被改過的會標成衝突，預設跳過。'}
 ];
 let cur=0, tone='auto';
