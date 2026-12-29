@@ -1,0 +1,76 @@
+{# 「在瀏覽器開啟」對話框。用法：{% include "_open_dialog.html" %} + launcher.js；
+   JS 端呼叫 BookmarkLauncher.open({bookmark_ids | groups, label})。見 docs/LAUNCHER.md #}
+<dialog id="open-dialog" class="open-dialog" aria-labelledby="od-title">
+  <form method="dialog" class="od-form" id="od-form">
+    <div class="od-head">
+      <h3 id="od-title">在瀏覽器開啟</h3>
+      <span class="muted small" id="od-what"></span>
+      <button type="submit" value="cancel" class="alert-close" aria-label="關閉">×</button>
+    </div>
+
+    <label class="od-row"><span class="od-label">瀏覽器／設定檔</span>
+      <select id="od-target" aria-label="瀏覽器與設定檔"><option value="">載入中…</option></select></label>
+    <ul class="od-notes muted small" id="od-notes"></ul>
+
+    <label class="od-row od-check"><input type="checkbox" id="od-private"> <span>隱私視窗（無痕 / InPrivate / 私密瀏覽）</span></label>
+
+    <fieldset class="od-row">
+      <legend class="od-label">視窗</legend>
+      <label class="od-check"><input type="radio" name="od-window" value="same" checked> 全部放同一個視窗</label>
+      <label class="od-check"><input type="radio" name="od-window" value="separate"> 每個網址各開一個視窗</label>
+      <label class="od-check"><input type="radio" name="od-window" value="group"> 每組各開一個視窗</label>
+      <select id="od-group-by" aria-label="分組方式">
+        <option value="folder">依資料夾</option>
+        <option value="account">依帳號</option>
+        {% if schema is defined and schema %}{% for d in schema.dimensions %}<option value="tag:{{ d.key }}">依「{{ d.question }}」</option>{% endfor %}{% endif %}
+      </select>
+      <span class="muted small" id="od-group-fixed" hidden>依群組（每個勾選的群組一個視窗）</span>
+    </fieldset>
+
+    <fieldset class="od-row">
+      <legend class="od-label">顯示</legend>
+      <label class="od-check"><input type="radio" name="od-focus" value="front" checked> 直接顯示在前面</label>
+      <label class="od-check"><input type="radio" name="od-focus" value="background"> 背景開啟（最小化到工作列，不打斷你）</label>
+    </fieldset>
+
+    <label class="od-row od-check" title="新視窗一定開在目前的虛擬桌面。取消勾選且選「同一個視窗」時，網址會加進瀏覽器現有的視窗，Windows 可能會切換到那個視窗所在的桌面。">
+      <input type="checkbox" id="od-desktop" checked> <span>開在目前的虛擬桌面（一律開新視窗）</span></label>
+
+    <div class="od-summary" id="od-summary" aria-live="polite"></div>
+    <details class="od-preview">
+      <summary>預覽命令</summary>
+      <pre id="od-cmds" class="od-cmds"></pre>
+    </details>
+
+    <div class="od-actions">
+      <span class="od-status small" id="od-status" aria-live="polite"></span>
+      <button type="submit" value="cancel" class="btn-ghost">取消</button>
+      <button type="button" class="btn-primary" id="od-go">開啟</button>
+    </div>
+  </form>
+</dialog>
+<style>
+.open-dialog { border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface);
+  color: var(--text); padding: 0; width: min(560px, calc(100vw - 32px)); box-shadow: 0 12px 40px rgba(0,0,0,.25); }
+.open-dialog::backdrop { background: rgba(15, 18, 24, .45); }
+.od-form { display: flex; flex-direction: column; gap: 10px; padding: 16px 18px; max-height: 86vh; overflow: auto; }
+.od-head { display: flex; align-items: baseline; gap: 10px; }
+.od-head h3 { margin: 0; }
+.od-head .alert-close { margin-left: auto; }
+.od-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; border: 0; margin: 0; padding: 0; }
+.od-label { font-weight: 600; min-width: 100%; padding: 0; }
+.od-row select { min-width: 0; max-width: 100%; }
+.od-check { display: inline-flex; align-items: center; gap: 6px; }
+.od-check input:disabled + span { opacity: .55; }
+.od-notes { margin: 0; padding-left: 18px; }
+.od-notes:empty { display: none; }
+.od-summary { background: var(--accent-soft); border-radius: var(--radius); padding: 8px 10px; font-size: .92em; }
+.od-summary:empty { display: none; }
+.od-summary .od-warn { color: var(--warn); }
+.od-cmds { white-space: pre-wrap; word-break: break-all; font-family: var(--mono); font-size: .8em;
+  background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 8px; max-height: 220px; overflow: auto; }
+.od-actions { display: flex; align-items: center; gap: 8px; justify-content: flex-end; }
+.od-status { margin-right: auto; }
+.od-status.err { color: var(--danger); }
+.od-status.ok { color: var(--ok); }
+</style>
