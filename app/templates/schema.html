@@ -35,6 +35,7 @@
       <button id="btn-validate" type="button">驗證</button>
       <button id="btn-format" type="button">格式化</button>
       <button id="btn-reload" type="button">重新載入（放棄修改）</button>
+      <span id="schema-dirty" class="badge badge-warn" hidden title="表單、規則與 JSON 的修改都還沒寫入，按「儲存」才會生效">有未儲存的修改</span>
       <span class="spacer"></span>
       <a href="/api/schema/download" class="btn btn-ghost">下載 JSON</a>
       <label class="btn btn-ghost" for="file-upload">上傳 JSON</label>
@@ -50,6 +51,7 @@
       <button id="btn-add-dim" type="button" class="btn-primary">＋ 新增欄位</button>
       <button id="btn-form-from-json" type="button">由 JSON 重新產生表單</button>
     </div>
+    <p class="muted small form-save-hint">這裡的修改會即時同步到左側 JSON，<b>但還沒存檔</b>：改完請按左側的「儲存」。</p>
     <div id="form-editor"></div>
   </section>
 </div>

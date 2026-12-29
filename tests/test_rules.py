@@ -113,7 +113,7 @@ def test_first_vs_all():
 
 
 def _schema(**dim_over):
-    s = json.loads((ROOT / "data" / "schema.json").read_text(encoding="utf-8"))
+    s = json.loads((ROOT / "data" / "schema.example.json").read_text(encoding="utf-8"))
     s["dimensions"][0].update(dim_over)
     return s
 

@@ -34,7 +34,20 @@
 
   function setTA(schema) {
     ta.value = JSON.stringify(schema, null, 2);
+    checkDirty();
   }
+
+  // unsaved-changes indicator: the textarea (fed by the form and rule editors) vs. the saved schema
+  let dirty = false;
+  function checkDirty() {
+    let now;
+    try { now = JSON.stringify(JSON.parse(ta.value)); } catch (e) { now = null; }
+    dirty = !current || now !== JSON.stringify(current);
+    $("#schema-dirty").hidden = !dirty;
+    $("#btn-save").classList.toggle("pulse", dirty);
+    $("#btn-save").textContent = dirty ? "儲存 *" : "儲存";
+  }
+  window.addEventListener("beforeunload", (e) => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
 
   // ------------------------------------------------------------ load
   async function load() {
@@ -485,6 +498,7 @@
   $("#btn-format").addEventListener("click", () => { try { setTA(parseTA()); msg(""); } catch (e) { msg(e.message, false); } });
   $("#btn-reload").addEventListener("click", () => { if (confirm("放棄未儲存的修改並重新載入？")) load().then(() => msg("已重新載入")); });
   $("#btn-form-from-json").addEventListener("click", () => { try { const s = parseTA(); renderForm(s); renderRules(s); msg(""); } catch (e) { msg(e.message, false); } });
+  ta.addEventListener("input", checkDirty);
   ta.addEventListener("change", () => { try { const s = parseTA(); renderForm(s); renderRules(s); } catch (e) { /* keep form; user still typing */ } });
   $("#btn-add-dim").addEventListener("click", () => {
     const card = dimCard({ key: "", question: "", description: "", multi: false, weight: 1.0,

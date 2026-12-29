@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parent.parent
 @pytest.fixture
 def app(tmp_path):
     schema = tmp_path / "schema.json"
-    shutil.copy(ROOT / "data" / "schema.json", schema)
+    shutil.copy(ROOT / "data" / "schema.example.json", schema)
     app = create_app({
         "TESTING": True,
         "DATABASE": str(tmp_path / "test.db"),

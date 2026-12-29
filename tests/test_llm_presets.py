@@ -35,7 +35,7 @@ def test_resolve_defaults_and_overrides():
 
 def _app(tmp_path, **cfg):
     schema = tmp_path / "schema.json"
-    shutil.copy(ROOT / "data" / "schema.json", schema)
+    shutil.copy(ROOT / "data" / "schema.example.json", schema)
     return create_app({"TESTING": True, "DATABASE": str(tmp_path / "t.db"),
                        "SCHEMA_PATH": str(schema), **cfg})
 

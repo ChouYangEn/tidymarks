@@ -9,7 +9,10 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 class Config:
     SECRET_KEY = os.environ.get("SECRET_KEY", "dev")
     DATABASE = os.environ.get("DATABASE", str(BASE_DIR / "data" / "app.db"))
+    # data/schema.json is the user's own copy (gitignored). When it is missing it is created
+    # from the committed default data/schema.example.json (app/schema_store.ensure_schema).
     SCHEMA_PATH = os.environ.get("SCHEMA_PATH", str(BASE_DIR / "data" / "schema.json"))
+    SCHEMA_EXAMPLE_PATH = os.environ.get("SCHEMA_EXAMPLE_PATH", str(BASE_DIR / "data" / "schema.example.json"))
     MAX_CONTENT_LENGTH = 50 * 1024 * 1024
 
     # LLM settings are edited on the /settings page and stored in LLM_SETTINGS_PATH

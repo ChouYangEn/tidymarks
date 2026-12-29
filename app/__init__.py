@@ -12,6 +12,8 @@ def create_app(config: dict | None = None) -> Flask:
     app.json.ensure_ascii = False
 
     db.init_app(app)
+    from .schema_store import ensure_schema
+    ensure_schema(app.config["SCHEMA_PATH"], app.config.get("SCHEMA_EXAMPLE_PATH"))
 
     from .blueprints import clusters, importer, jobs, schema, settings, table
     app.register_blueprint(table.bp)

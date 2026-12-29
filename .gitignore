@@ -8,4 +8,6 @@ data/uploads/
 *.zip
 .env
 data/llm_settings.json
+data/schema.json
+data/schema.tmp
 data/llm_settings.json.tmp

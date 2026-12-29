@@ -1,4 +1,9 @@
-"""Load / save the injected tag schema (data/schema.json)."""
+"""Load / save the injected tag schema.
+
+data/schema.json is the user's own copy and is gitignored. The committed default is
+data/schema.example.json: whenever schema.json is missing it is copied from the example
+(on app start and on load), so later edits never touch version control.
+"""
 import json
 import re
 import threading
@@ -60,12 +65,40 @@ def validate_schema(schema: dict) -> dict:
     return schema
 
 
+DEFAULT_EXAMPLE = Path(__file__).resolve().parent.parent / "data" / "schema.example.json"
+
+
 def _path(path=None) -> Path:
     return Path(path or current_app.config["SCHEMA_PATH"])
 
 
+def _example_path() -> Path:
+    try:
+        return Path(current_app.config.get("SCHEMA_EXAMPLE_PATH") or DEFAULT_EXAMPLE)
+    except RuntimeError:  # outside an app context (e.g. a job thread)
+        return DEFAULT_EXAMPLE
+
+
+def ensure_schema(path, example=None) -> bool:
+    """Create `path` from the example schema if it does not exist. True if it was created."""
+    p = Path(path)
+    ex = Path(example) if example else DEFAULT_EXAMPLE
+    if p.exists() or not ex.exists():
+        return False
+    p.parent.mkdir(parents=True, exist_ok=True)
+    with _lock:
+        if p.exists():
+            return False
+        tmp = p.with_suffix(".tmp")
+        tmp.write_bytes(ex.read_bytes())
+        tmp.replace(p)
+    return True
+
+
 def load_schema(path=None) -> dict:
     p = _path(path)
+    if not p.exists():
+        ensure_schema(p, _example_path())
     if not p.exists():
         return {"version": 1, "dimensions": []}
     with _lock, p.open(encoding="utf-8") as f:
