@@ -1,4 +1,5 @@
-"""/export — 匯出 (table / summary / tag tree / backup / LLM) and 回匯 (re-import)."""
+"""/export — 匯出 (table / summary / tag tree / backup / LLM), 回匯 (re-import) and
+write-back to a browser profile (/api/export/browser/...)."""
 from __future__ import annotations
 
 import copy
@@ -10,12 +11,14 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlencode
 
-from flask import (Blueprint, Response, current_app, flash, redirect, render_template,
-                   request, url_for)
+from flask import (Blueprint, Response, current_app, flash, jsonify, redirect,
+                   render_template, request, url_for)
 
 from ..db import get_db
 from ..schema_store import SchemaError, load_schema, save_schema, validate_schema
 from ..services import clustering, history
+from ..services import bookmark_sources as bsrc
+from ..services import browser_writeback as wb
 from ..services import export_io as xio
 from .table import EMPTY_ACCOUNT, UNTAGGED, parse_params
 
@@ -139,7 +142,7 @@ def _process(raw, meta, apply=False, confirm_schema=False):
     db = get_db()
     current = load_schema()
     parsed = xio.parse_upload(meta.get("filename", ""), raw)
-    opts = meta["opts"]
+    opts = dict(meta["opts"], filename=meta.get("filename") or "")
     res = {"kind": parsed["kind"], "format": parsed["format"], "filename": meta.get("filename"),
            "opts": opts}
     if parsed["kind"] == "table":
@@ -204,6 +207,9 @@ def _page_context(args):
         cx=cx, cy=cy, depth=depth, policies=xio.POLICIES,
         prompt_jsonl=xio.llm_prompt(schema, "jsonl"),
         cluster_all_url=url_for("clusters.clusters_export_html"),
+        wb_dims=[{"key": d["key"], "question": d["question"],
+                  "categories": [c["name"] for c in d.get("categories", [])]}
+                 for d in schema.get("dimensions", [])],
     )
 
 
@@ -348,3 +354,213 @@ def reimport_confirm():
     clustering.clear_cache()
     ctx = _page_context(request.args)
     return render_template("export.html", applied=result, **ctx)
+
+
+# ------------------------------------------------------ write back to a browser
+# See docs/EXPORT.md and services/browser_writeback.py.
+
+
+def _wb_backup_root() -> Path:
+    d = current_app.config.get("BROWSER_BACKUP_DIR") or (
+        Path(current_app.config["DATABASE"]).parent / "browser_backups")
+    return Path(d)
+
+
+def _wb_env(extra):
+    dirs = [d for d in (extra if isinstance(extra, list) else [extra]) if d and str(d).strip()]
+    return bsrc.Env.current(extra_dirs=[str(d).strip() for d in dirs])
+
+
+def _wb_params(data: dict) -> dict:
+    """Normalised write-back request (also what the preview token covers)."""
+    schema = load_schema()
+    keys = [d["key"] for d in schema.get("dimensions", [])]
+    filt = data.get("filter") if isinstance(data.get("filter"), dict) else {}
+    vals = data.get("tag_values") if isinstance(data.get("tag_values"), list) else []
+    return {
+        "profile": str(data.get("profile") or ""),
+        "mode": data.get("mode") if data.get("mode") in wb.MODES else "merge",
+        "layout": data.get("layout") if data.get("layout") in wb.LAYOUTS else "folders",
+        "dims": [k for k in (data.get("dims") or []) if k in keys],
+        "keep_folder": bool(data.get("keep_folder")),
+        "multi": "all" if data.get("multi") == "all" else "first",
+        "top_folder": " ".join(str(data.get("top_folder") or "").split())[:100],
+        "target_root": data.get("target_root") if data.get("target_root") in wb.ROOT_KINDS
+        else wb.ROOT_OTHER,
+        "scope": data.get("scope") if data.get("scope") in ("all", "filter", "tags") else "all",
+        "filter": {str(k): str(v) for k, v in filt.items() if v not in (None, "")},
+        "tag_dim": data.get("tag_dim") if data.get("tag_dim") in keys else "",
+        "tag_values": [str(v) for v in vals if str(v)],
+        "store": "account" if data.get("store") == "account" else "local",
+        "dedupe": data.get("dedupe", True) is not False,
+        "prune_empty": data.get("prune_empty", True) is not False,
+        "only_new": data.get("only_new", True) is not False,
+        "extra": [str(x) for x in (data.get("extra") or []) if str(x).strip()],
+    }
+
+
+def _wb_records(p: dict, schema) -> list[dict]:
+    from werkzeug.datastructures import MultiDict
+    if p["scope"] == "filter":
+        return _records(MultiDict(p["filter"]), schema)
+    records = _records(MultiDict(), schema)
+    if p["scope"] == "tags":
+        if not p["tag_dim"] or not p["tag_values"]:
+            raise wb.WritebackError("請選擇要寫回的標籤值。")
+        want = set(p["tag_values"])
+
+        def hit(r):
+            t = r["tags"].get(p["tag_dim"])
+            vals = t["values"] if t and t.get("values") else []
+            return bool(want & set(vals)) or (UNTAGGED in want and not vals)
+        records = [r for r in records if hit(r)]
+    return records
+
+
+def _wb_root_kinds(records) -> dict:
+    """bookmark id -> root kind of its primary location (when bookmark_locations exists)."""
+    try:
+        from ..services import locations as locsvc
+    except ImportError:
+        return {}
+    try:
+        locs = locsvc.locations_for(get_db(), [r["id"] for r in records])
+    except Exception:   # noqa: BLE001 - table not migrated yet etc.: guess from names
+        return {}
+    out = {}
+    for r in records:
+        rows = locs.get(r["id"]) or []
+        main = next((x for x in rows if (x.get("folder") or "") == (r.get("folder") or "")),
+                    rows[0] if rows else None)
+        if main and main.get("root"):
+            out[r["id"]] = main["root"]
+    return out
+
+
+def _wb_prepare(data):
+    p = _wb_params(data)
+    if not p["profile"]:
+        raise wb.WritebackError("請先選擇要寫回的瀏覽器設定檔。")
+    try:
+        profile = bsrc.find_profile(p["profile"], _wb_env(p["extra"]))
+    except KeyError as e:
+        raise wb.WritebackError(str(e.args[0]) if e.args else "找不到設定檔") from None
+    schema = load_schema()
+    records = _wb_records(p, schema)
+    if not records:
+        raise wb.WritebackError("沒有符合條件的書籤。")
+    tree = wb.build_desired(records, layout=p["layout"], schema=schema, dims=p["dims"],
+                            keep_folder=p["keep_folder"], multi=p["multi"],
+                            top_folder=p["top_folder"], target_root=p["target_root"],
+                            root_kinds=_wb_root_kinds(records))
+    strategy = wb.strategy_for(profile)
+    return p, profile, strategy, tree, len(records)
+
+
+def _wb_error(e, status=400):
+    return jsonify({"error": str(e)}), status
+
+
+def _wb_preview_payload(p, profile, strategy, tree, n):
+    res = strategy.preview(profile, tree, p["mode"], p)
+    tok_params = {k: v for k, v in p.items() if k != "extra"}
+    res.update({"profile": profile.to_json(), "selected": n, "mode": p["mode"],
+                "steps": strategy.steps(p["mode"], profile), "direct": strategy.direct,
+                "token": wb.plan_token(tok_params, strategy.signature(profile, p),
+                                       res.get("stats", {}))})
+    return res
+
+
+@bp.get("/api/export/browser/targets")
+def api_wb_targets():
+    root = _wb_backup_root()
+    out = []
+    for b in bsrc.discover_all(_wb_env(request.args.getlist("extra"))):
+        for prof in b["profiles"]:
+            try:
+                profile = bsrc.find_profile(prof["key"], _wb_env(request.args.getlist("extra")))
+            except KeyError:
+                continue
+            st = wb.strategy_for(profile)
+            backups = [x for x in wb.list_backups(root, profile) if x.get("kind") == "writeback"]
+            prof.update({"browser": b["label"], "family": b["family"], "direct": st.direct,
+                         "stores": st.stores(profile) if st.direct else [],
+                         "last_backup": backups[0] if backups else None})
+            out.append(prof)
+    return jsonify({"profiles": out})
+
+
+@bp.post("/api/export/browser/preview")
+def api_wb_preview():
+    try:
+        p, profile, strategy, tree, n = _wb_prepare(request.get_json(silent=True) or {})
+        return jsonify(_wb_preview_payload(p, profile, strategy, tree, n))
+    except wb.WritebackError as e:
+        return _wb_error(e)
+
+
+@bp.post("/api/export/browser/apply")
+def api_wb_apply():
+    data = request.get_json(silent=True) or {}
+    try:
+        p, profile, strategy, tree, n = _wb_prepare(data)
+        if not strategy.direct:
+            raise wb.WritebackError("這個瀏覽器不能直接寫入，請下載檔案後依步驟匯入。")
+        fresh = _wb_preview_payload(p, profile, strategy, tree, n)
+        if not data.get("token") or data.get("token") != fresh["token"]:
+            return jsonify({"error": "書籤或選項在預覽之後變了，請重新預覽再寫入。",
+                            "preview": fresh}), 409
+        res = strategy.apply(profile, tree, p["mode"], p, _wb_backup_root())
+    except wb.BrowserRunning as e:
+        return _wb_error(e, 409)
+    except wb.WritebackError as e:
+        return _wb_error(e)
+    res["profile"] = profile.to_json()
+    return jsonify(res)
+
+
+@bp.post("/api/export/browser/file")
+def api_wb_file():
+    try:
+        p, profile, strategy, tree, _n = _wb_prepare(request.get_json(silent=True) or {})
+        files = wb.files_for(strategy, profile, tree, p["mode"], p)
+    except wb.WritebackError as e:
+        return _wb_error(e)
+    f = files[0]
+    return _download(f["body"], f["name"], f["mime"])
+
+
+@bp.get("/api/export/browser/backups")
+def api_wb_backups():
+    try:
+        profile = bsrc.find_profile(request.args.get("profile", ""),
+                                    _wb_env(request.args.getlist("extra")))
+    except KeyError as e:
+        return _wb_error(e.args[0] if e.args else "找不到設定檔", 404)
+    return jsonify({"backups": wb.list_backups(_wb_backup_root(), profile)})
+
+
+@bp.post("/api/export/browser/restore")
+def api_wb_restore():
+    data = request.get_json(silent=True) or {}
+    try:
+        profile = bsrc.find_profile(str(data.get("profile") or ""), _wb_env(data.get("extra") or []))
+    except KeyError as e:
+        return _wb_error(e.args[0] if e.args else "找不到設定檔", 404)
+    strategy = wb.strategy_for(profile)
+    if not hasattr(strategy, "restore"):
+        return _wb_error("這個瀏覽器沒有由本程式寫入過，沒有可還原的備份。")
+    backups = [b for b in wb.list_backups(_wb_backup_root(), profile)
+               if b.get("kind") == "writeback"]
+    if data.get("backup"):
+        backups = [b for b in backups if b["id"] == data["backup"]]
+    if not backups:
+        return _wb_error("找不到寫回前的備份。", 404)
+    try:
+        res = strategy.restore(profile, backups[0], _wb_backup_root())
+    except wb.BrowserRunning as e:
+        return _wb_error(e, 409)
+    except (wb.WritebackError, OSError) as e:
+        return _wb_error(e)
+    res["backup"] = backups[0]
+    return jsonify(res)

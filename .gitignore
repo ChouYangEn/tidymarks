@@ -11,3 +11,12 @@ data/llm_settings.json
 data/schema.json
 data/schema.tmp
 data/llm_settings.json.tmp
+# starter.pyw run from a source checkout (run file, logs)
+data/starter.json
+data/starter.tmp
+data/logs/
+data/secret_key
+# packaging output (packaging/build.ps1 writes to packaging/_build and packaging/dist)
+dist/
+build/
+data/browser_backups/
