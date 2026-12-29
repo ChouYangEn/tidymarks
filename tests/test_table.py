@@ -34,15 +34,15 @@ def test_index_renders_columns(loaded):
 
 def test_api_table_filters_sort_paging(loaded):
     j = loaded.get("/api/table").get_json()
-    assert j["total"] == 10 and j["page_size"] == 100 and j["pages"] == 1
+    assert j["total"] == 11 and j["page_size"] == 100 and j["pages"] == 1   # incl. 1 bookmarklet
     assert loaded.get("/api/table?account=b@x").get_json()["total"] == 3
     assert loaded.get("/api/table?q=python").get_json()["total"] == 2  # folder Dev/Python
     assert loaded.get("/api/table?q=hugging").get_json()["total"] == 1
     assert loaded.get("/api/table?q=Dev").get_json()["total"] == 3     # folder match
     assert loaded.get("/api/table?folder=Bookmarks bar/Dev").get_json()["total"] == 3
-    assert loaded.get("/api/table?folder=Bookmarks bar").get_json()["total"] == 4
+    assert loaded.get("/api/table?folder=Bookmarks bar").get_json()["total"] == 5
     j = loaded.get("/api/table?page_size=4&page=3&sort=title").get_json()
-    assert j["pages"] == 3 and len(j["rows"]) == 2
+    assert j["pages"] == 3 and len(j["rows"]) == 3
     titles = [r["title"] for r in loaded.get("/api/table?sort=title&dir=desc").get_json()["rows"]]
     assert titles == sorted(titles, key=str.lower, reverse=True)
     dated = [r["added_at"] for r in loaded.get("/api/table?sort=added_at&dir=asc").get_json()["rows"]]
@@ -61,7 +61,7 @@ def test_set_tag_and_dim_filter(loaded):
     row = next(x for x in loaded.get("/api/table?page_size=1000").get_json()["rows"] if x["id"] == gh)
     assert row["tags"]["topic"]["value"] == "程式開發"
     assert loaded.get("/api/table?f_topic=程式開發").get_json()["total"] == 1
-    assert loaded.get("/api/table?f_topic=__none__").get_json()["total"] == 9
+    assert loaded.get("/api/table?f_topic=__none__").get_json()["total"] == 10
     html = loaded.get("/?f_topic=程式開發").get_data(as_text=True)
     assert 'class="tag-cell manual locked"' in html
     # invalid category / dim / bookmark
@@ -73,7 +73,7 @@ def test_set_tag_and_dim_filter(loaded):
                                                "value": "設計"}).status_code == 404
     # clear
     loaded.post("/api/table/tag", json={"bookmark_id": gh, "dim_key": "topic", "value": None})
-    assert loaded.get("/api/table?f_topic=__none__").get_json()["total"] == 10
+    assert loaded.get("/api/table?f_topic=__none__").get_json()["total"] == 11
 
 
 def test_multi_dimension(app, loaded):
@@ -114,7 +114,7 @@ def test_delete(loaded):
     loaded.post("/api/table/tag", json={"bookmark_id": victims[0], "dim_key": "topic", "value": "設計"})
     r = loaded.post("/api/table/delete", json={"ids": victims})
     assert r.get_json()["deleted"] == 2
-    assert loaded.get("/api/table").get_json()["total"] == 8
+    assert loaded.get("/api/table").get_json()["total"] == 9
     assert loaded.post("/api/table/delete", json={"ids": ["x"]}).status_code == 400
 
 

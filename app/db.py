@@ -14,8 +14,25 @@ CREATE TABLE IF NOT EXISTS bookmarks (
     modified_at TEXT,
     page_summary TEXT,
     created_at TEXT NOT NULL,
-    UNIQUE(url, account)
+    UNIQUE(url)                                -- one bookmark per URL; every place it lives is a location
 );
+-- Every place a bookmark lives (browser profile / upload + folder). See services/locations.py.
+CREATE TABLE IF NOT EXISTS bookmark_locations (
+    id INTEGER PRIMARY KEY,
+    bookmark_id INTEGER NOT NULL REFERENCES bookmarks(id) ON DELETE CASCADE,
+    source_key TEXT NOT NULL,                  -- "chrome:Profile 5" | "upload:<file>" | "legacy:<account>"
+    account TEXT NOT NULL DEFAULT '',
+    folder TEXT NOT NULL DEFAULT '',
+    root TEXT DEFAULT '',
+    title TEXT,
+    added_at TEXT,
+    first_seen_at TEXT NOT NULL,
+    last_seen_at TEXT NOT NULL,
+    missing_since TEXT,                        -- set when a full re-scan of the source no longer has it
+    UNIQUE(bookmark_id, source_key, folder)
+);
+CREATE INDEX IF NOT EXISTS idx_locations_source ON bookmark_locations(source_key);
+CREATE INDEX IF NOT EXISTS idx_locations_account ON bookmark_locations(account);
 CREATE TABLE IF NOT EXISTS tags (
     bookmark_id INTEGER NOT NULL REFERENCES bookmarks(id) ON DELETE CASCADE,
     dim_key TEXT NOT NULL,
@@ -57,7 +74,7 @@ CREATE INDEX IF NOT EXISTS idx_llm_calls_source ON llm_calls(source, id);
 CREATE TABLE IF NOT EXISTS change_batches (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     ts TEXT NOT NULL,
-    actor TEXT NOT NULL,     -- manual|ai_job|rules|schema_apply|reimport|restore|delete|import|unlock|lock
+    actor TEXT NOT NULL,     -- manual|ai_job|rules|schema_apply|reimport|restore|delete|import|unlock|lock|merge
     title TEXT NOT NULL,
     job_id TEXT,
     count INTEGER NOT NULL DEFAULT 0,
@@ -139,6 +156,11 @@ def init_db(path: str):
             if col == "locked":
                 # manual edits are user decisions: they become locked cells
                 conn.execute("UPDATE tags SET locked=1 WHERE source='manual'")
+    conn.commit()
+    # UNIQUE(url, account) -> UNIQUE(url) + bookmark_locations (backs the file up first)
+    from .services import locations
+    if locations.migrate_url_identity(conn, path) is not None:
+        conn.executescript(SCHEMA_SQL)   # re-create indexes dropped with the old table
     conn.commit()
     conn.close()
 

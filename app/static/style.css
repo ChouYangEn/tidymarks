@@ -832,3 +832,22 @@ label.li-profile input { margin-top: 3px; }
 .li-result { margin-top: var(--s3); display: grid; gap: var(--s2); }
 .li-table { width: 100%; }
 .li-samples { max-width: 320px; }
+
+/* table: "另有 N 處" location chip (bookmark_locations) */
+.loc-chip { display: inline-block; margin-left: 4px; }
+.loc-chip > summary { cursor: pointer; list-style: none; }
+.loc-chip > summary::-webkit-details-marker { display: none; }
+.loc-chip[open] .loc-list { white-space: normal; }
+.loc-list { margin: 4px 0 0; padding-left: 16px; max-width: 360px; }
+.loc-list li { margin: 2px 0; }
+.li-mode { border: 0; padding: 0; margin: 0 0 var(--s2, 8px); display: grid; gap: 4px; }
+.li-mode-danger { color: var(--danger); }
+
+/* ---- /export: "我想要…" menu + 寫回瀏覽器 (export_writeback.js) ---- */
+.export-menu { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: var(--s2); }
+.export-menu a { display: grid; gap: 2px; padding: var(--s2); border: 1px solid var(--border); border-radius: var(--radius); text-decoration: none; color: inherit; }
+.export-menu a:hover { border-color: var(--accent, currentColor); }
+.wb-form fieldset { margin: var(--s2) 0; }
+.wb-values { display: inline-flex; flex-wrap: wrap; gap: 4px 10px; }
+.wb-result { margin-top: var(--s2); }
+.wb-stats th { text-align: left; font-weight: normal; }

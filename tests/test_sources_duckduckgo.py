@@ -83,8 +83,8 @@ def test_discover_and_read_macos(tmp_path, src):
     recs = read_profile(profiles[0])
     by_url = {r.url: r for r in recs}
     assert list(by_url) == ["https://duckduckgo.com/", "https://python.org/",
-                            "https://slash.example/"]
-    ddg, py, sl = by_url.values()
+                            "javascript:alert(1)", "https://slash.example/"]   # bookmarklet kept
+    ddg, py, _js, sl = by_url.values()
     assert ddg.folder_path == ("Bookmarks",) and ddg.tags == ("favorite",)
     assert py.folder_path == ("Bookmarks", "Dev") and py.tags == ()
     assert py.modified_at == "2024-01-02T03:04:05+00:00" and py.added_at is None
@@ -131,7 +131,7 @@ def test_windows_recognised_store(tmp_path, src):
                     / "browser-v1.db")
     profiles = src.discover(Env(platform="win32", home=tmp_path, localappdata=local))
     assert len(profiles) == 1 and profiles[0].path == db
-    assert len(read_profile(profiles[0])) == 3
+    assert len(read_profile(profiles[0])) == 4
 
 
 def test_profile_from_path(tmp_path, src):

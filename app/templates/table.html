@@ -46,6 +46,11 @@
       {% for c in d.categories %}<option value="{{ c.name }}" {% if p.dim_filters.get(d.key) == c.name %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
     </select></label>
   {% endfor %}
+  <label title="同一網址只算一筆書籤；它在各瀏覽器 / 帳號 / 資料夾裡的每個位置都會記下來">位置
+    <select name="loc">
+      <option value="">全部</option>
+      {% for k, label in LOC_FILTERS.items() %}<option value="{{ k }}" {% if p.loc == k %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select></label>
   <label title="標籤是誰填的：規則、AI、手動…">標籤由誰填的
     <select name="f_source">
       <option value="">全部</option>
@@ -104,6 +109,7 @@
       <button type="button" id="btn-set-apply" class="btn-primary menu-apply">套用到勾選的書籤</button>
     </div>
   </details>
+  <button type="button" id="btn-open-browser" data-launch-from="table" title="用指定的瀏覽器 / 設定檔 / 隱私模式開啟勾選的書籤">在瀏覽器開啟…</button>
   <button type="button" id="btn-delete" class="danger">刪除</button>
   <span class="sep"></span>
   <label title="問 AI 之前先連到每個網址抓標題與描述，分類較準，但慢很多"><input type="checkbox" id="opt-fetch-pages"> 問 AI 時先讀網頁內容（較準、較慢）</label>
@@ -167,9 +173,13 @@
   <tr data-id="{{ r.id }}">
     <td><input type="checkbox" class="row-chk" value="{{ r.id }}"></td>
     <td class="id-cell">{{ r.id }}<a class="hist-link" href="/history?bookmark={{ r.id }}" title="這筆書籤的變更紀錄">歷史</a><button type="button" class="row-ai hist-link" title="這一筆的所有欄位重新分類（規則 → AI）；🔒 的格子不動">AI</button></td>
-    <td class="title-cell" title="{{ r.title or r.url }}"><a href="{{ r.url }}" target="_blank" rel="noopener noreferrer">{{ r.title or r.url }}</a></td>
+    <td class="title-cell" title="{{ r.title or r.url }}">{% if r.linkable %}<a href="{{ r.url }}" target="_blank" rel="noopener noreferrer">{{ r.title or r.url }}</a>{% else %}<span class="badge" title="小書籤（javascript:）不會開啟或執行">小書籤</span> {{ r.title or r.url }}{% endif %}</td>
     <td class="url-cell" title="{{ r.url }}">{{ r.url }}</td>
-    <td class="folder-cell" title="{{ r.folder or '' }}">{{ r.folder or '' }}</td>
+    <td class="folder-cell" title="{{ r.folder or '' }}">{{ r.folder or '' }}{% if r.loc.extra or r.loc.missing %}
+      <details class="loc-chip"><summary class="badge{% if r.loc.missing %} badge-warn{% endif %}">{% if r.loc.extra %}另有 {{ r.loc.extra }} 處{% else %}已從瀏覽器移除{% endif %}</summary>
+        <ul class="loc-list small">{% for l in r.locations %}
+          <li><span class="muted">{{ l.source_label }}{% if l.account %} · {{ l.account }}{% endif %}</span> {{ l.folder or '(根目錄)' }}{% if l.missing_since %} <span class="badge badge-warn" title="上次完整掃描這個設定檔時已經不在這裡（{{ l.missing_since[:10] }}）">已從瀏覽器移除 / 搬走</span>{% endif %}</li>
+        {% endfor %}</ul></details>{% endif %}</td>
     <td>{{ r.account or '' }}</td>
     {% if has_time %}<td class="small nowrap">{{ (r.added_at or '')[:10] }}</td>{% endif %}
     {% for d in schema.dimensions %}
@@ -205,4 +215,5 @@
 </div>
 {{ pager() }}
 {% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='table.js') }}"></script>{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='table.js') }}"></script>
+{% include "_open_dialog.html" %}<script src="{{ url_for('static', filename='launcher.js') }}"></script>{% endblock %}

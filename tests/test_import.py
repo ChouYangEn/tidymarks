@@ -15,8 +15,8 @@ ROOT = Path(__file__).resolve().parent.parent
 def test_netscape_folders_and_dates():
     items = parse_netscape_html((FIX / "chrome_export.html").read_text(encoding="utf-8"))
     by_url = {i["url"]: i for i in items}
-    assert "javascript:alert(1)" not in by_url
-    assert len(items) == 7
+    assert by_url["javascript:alert(1)"]["title"] == "Bookmarklet"   # bookmarklets are kept
+    assert len(items) == 8
     py = by_url["https://docs.python.org/3/"]
     assert py["folder"] == "Bookmarks bar/Dev/Python"
     assert py["title"] == "Python 3 Docs"
@@ -70,7 +70,7 @@ def test_autodetect():
     assert detect_format((FIX / "Bookmarks.json").read_text(encoding="utf-8")) == "chrome_json"
     assert detect_format((FIX / "chrome_export.html").read_text(encoding="utf-8")) == "netscape_html"
     assert len(parse_bookmarks((FIX / "Bookmarks.json").read_bytes())) == 3
-    assert len(parse_bookmarks(b"\xef\xbb\xbf" + (FIX / "chrome_export.html").read_bytes())) == 7
+    assert len(parse_bookmarks(b"\xef\xbb\xbf" + (FIX / "chrome_export.html").read_bytes())) == 8
     with pytest.raises(ImportFormatError):
         parse_bookmarks("hello world")
     with pytest.raises(ImportFormatError):
@@ -89,17 +89,19 @@ def test_sample_file_is_realistic():
 def test_insert_dedup(app):
     db = connect(app.config["DATABASE"])
     items = parse_bookmarks((FIX / "chrome_export.html").read_bytes())
-    assert insert_bookmarks(db, items, "a@gmail.com") == (7, 0)
-    assert insert_bookmarks(db, items, "a@gmail.com") == (0, 7)
-    assert insert_bookmarks(db, items, "b@gmail.com") == (7, 0)
-    # None account is normalised so duplicates are still detected
-    assert insert_bookmarks(db, items[:2], None) == (2, 0)
-    assert insert_bookmarks(db, items[:2], "") == (0, 2)
+    assert insert_bookmarks(db, items, "a@gmail.com") == (8, 0)
+    assert insert_bookmarks(db, items, "a@gmail.com") == (0, 8)
+    # one bookmark per URL: another account only adds locations (was (8, 0) per account)
+    assert insert_bookmarks(db, items, "b@gmail.com") == (0, 8)
+    assert insert_bookmarks(db, items[:2], None) == (0, 2)
+    assert db.execute("SELECT COUNT(*) FROM bookmarks").fetchone()[0] == 8
+    accts = {r[0] for r in db.execute("SELECT account FROM bookmark_locations")}
+    assert accts == {"a@gmail.com", "b@gmail.com", ""}
     # missing times are filled from a later import
     db.execute("UPDATE bookmarks SET added_at=NULL WHERE url=?", (items[0]["url"],))
     db.commit()
     insert_bookmarks(db, items[:1], "a@gmail.com")
-    row = db.execute("SELECT added_at FROM bookmarks WHERE url=? AND account='a@gmail.com'",
+    row = db.execute("SELECT added_at FROM bookmarks WHERE url=?",
                      (items[0]["url"],)).fetchone()
     assert row[0] == items[0]["added_at"]
     db.close()
@@ -113,12 +115,12 @@ def test_import_page_upload_and_paste(client):
     r = client.post("/import", data=data, content_type="multipart/form-data", follow_redirects=True)
     assert r.status_code == 200
     body = r.get_data(as_text=True)
-    assert "新增 7 筆" in body and "新增 3 筆" in body
+    assert "新增書籤 8 筆" in body and "新增書籤 3 筆" in body
     assert "Python 3 Docs" in body
     r = client.post("/import", data={"account": "me@gmail.com",
                                      "raw": (FIX / "chrome_export.html").read_text(encoding="utf-8")},
                     follow_redirects=True)
-    assert "重複略過 7 筆" in r.get_data(as_text=True)
+    assert "已存在 8 筆" in r.get_data(as_text=True)
     r = client.post("/import", data={"raw": "garbage"}, follow_redirects=True)
     assert "無法辨識" in r.get_data(as_text=True)
     r = client.post("/import", data={}, follow_redirects=True)
@@ -127,7 +129,7 @@ def test_import_page_upload_and_paste(client):
 
 def test_clear_all(client):
     client.post("/import", data={"raw": (FIX / "chrome_export.html").read_text(encoding="utf-8")})
-    assert client.get("/api/table").get_json()["total"] == 7
+    assert client.get("/api/table").get_json()["total"] == 8
     r = client.post("/import/clear", follow_redirects=True)
     assert "已清空" in r.get_data(as_text=True)
     assert client.get("/api/table").get_json()["total"] == 0

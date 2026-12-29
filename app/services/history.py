@@ -32,6 +32,7 @@ ACTOR_LABELS = {
     "import": "匯入",
     "unlock": "解除鎖定",
     "lock": "鎖定",
+    "merge": "合併",
     "system": "其他",
 }
 MANUAL_GROUP_SECONDS = 60
@@ -155,7 +156,9 @@ def bookmark_snapshot(db, bookmark_id) -> dict | None:
                            "confidence": r["confidence"], "updated_at": r["updated_at"],
                            "rule_id": r["rule_id"], "locked": r["locked"]}
             for r in db.execute("SELECT * FROM tags WHERE bookmark_id=?", (int(bookmark_id),))}
-    return {"bookmark": dict(row), "tags": tags}
+    locs = [{k: r[k] for k in r.keys() if k not in ("id", "bookmark_id")} for r in db.execute(
+        "SELECT * FROM bookmark_locations WHERE bookmark_id=? ORDER BY id", (int(bookmark_id),))]
+    return {"bookmark": dict(row), "tags": tags, "locations": locs}
 
 
 def _log_bookmark(db, bookmark_id, old_snap, new_snap):
@@ -175,8 +178,16 @@ def delete_bookmarks(db, ids) -> int:
             continue
         _log_bookmark(db, bid, snap, None)
         db.execute("DELETE FROM tags WHERE bookmark_id=?", (int(bid),))
+        db.execute("DELETE FROM bookmark_locations WHERE bookmark_id=?", (int(bid),))
         n += db.execute("DELETE FROM bookmarks WHERE id=?", (int(bid),)).rowcount
     return n
+
+
+def log_bookmark_created(db, bookmark_id):
+    """Log a newly inserted bookmark: restoring the entry deletes it again."""
+    snap = bookmark_snapshot(db, bookmark_id)
+    if snap:
+        _log_bookmark(db, bookmark_id, None, snap)
 
 
 def delete_all_bookmarks(db) -> int:
@@ -394,6 +405,13 @@ def plan_restore(db, entry_ids=None, batch_id=None) -> dict:
                 exists[bid] = _bm_exists(db, bid)
             if r["old_value"]:       # a deletion: restoring re-inserts it
                 it["status"] = "missing" if exists[bid] else "ok"
+                if it["status"] == "ok":   # same URL now owned by another bookmark (one bookmark per URL)
+                    from .locations import url_variants
+                    url = (json.loads(r["old_value"]).get("bookmark") or {}).get("url") or ""
+                    for v in url_variants(url):
+                        owner = db.execute("SELECT id FROM bookmarks WHERE url=?", (v,)).fetchone()
+                        if owner and owner[0] != bid and exists.get(owner[0], True):
+                            it["status"] = "missing"
                 exists[bid] = True
             else:                    # a re-insert: restoring deletes it again
                 it["status"] = "ok" if exists[bid] else "missing"
@@ -453,12 +471,24 @@ def _reinsert_bookmark(db, snap):
     cur = db.execute(f"INSERT OR IGNORE INTO bookmarks({','.join(cols)}) VALUES ({','.join('?' * len(cols))})",
                      [b[c] for c in cols])
     if not cur.rowcount:
-        raise ValueError(f"無法還原書籤 #{b.get('id')}：網址與帳號已存在於另一筆書籤")
+        raise ValueError(f"無法還原書籤 #{b.get('id')}：同一網址已存在於另一筆書籤")
     for dim, t in (snap.get("tags") or {}).items():
         db.execute("INSERT INTO tags(bookmark_id, dim_key, value, source, confidence, updated_at, "
                    "rule_id, locked) VALUES (?,?,?,?,?,?,?,?)",
                    (b["id"], dim, t["value"], t.get("source") or "manual", t.get("confidence"),
                     t.get("updated_at") or now_iso(), t.get("rule_id"), int(t.get("locked") or 0)))
+    locs = snap.get("locations")
+    if locs is None:   # snapshot from before locations existed: derive one from folder / account
+        locs = [{"source_key": "legacy:" + (b.get("account") or ""), "account": b.get("account") or "",
+                 "folder": b.get("folder") or "", "title": b.get("title"), "added_at": b.get("added_at"),
+                 "first_seen_at": b.get("created_at") or now_iso()}]
+    for l in locs:
+        ts = l.get("first_seen_at") or now_iso()
+        db.execute("INSERT OR IGNORE INTO bookmark_locations(bookmark_id, source_key, account, folder, root, "
+                   "title, added_at, first_seen_at, last_seen_at, missing_since) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                   (b["id"], l.get("source_key") or "legacy:", l.get("account") or "", l.get("folder") or "",
+                    l.get("root") or "", l.get("title"), l.get("added_at"), ts, l.get("last_seen_at") or ts,
+                    l.get("missing_since")))
     _log_bookmark(db, b["id"], None, snap)
 
 

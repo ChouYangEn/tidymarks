@@ -17,6 +17,8 @@
 | `reimport` | 匯出頁的回匯 / 合併還原備份 |
 | `delete` | 刪除書籤、清空所有資料、以備份取代（書籤整列＋所有標籤以 JSON 保存，可還原） |
 | `restore` | 還原動作本身（也可以再還原回去） |
+| `import` | 匯入頁「用這個設定檔取代全部資料」：刪除的舊書籤（含標籤、位置）與新匯入的書籤都記在同一批，還原整批即回到取代前 |
+| `merge` | 舊資料庫升級為「同一網址＝一筆書籤」時自動合併同網址的列（標籤取較好的、位置搬到保留的那筆） |
 
 資料表：`change_batches(id, ts, actor, title, job_id, count, note)`、
 `change_log(id, batch_id, ts, kind tag|bookmark|schema, bookmark_id, dim_key, old_value, old_source, old_locked, old_rule_id,
@@ -45,4 +47,6 @@ old_confidence, new_value, new_source, new_locked, new_rule_id, new_confidence, 
 - `POST /api/history/purge` `{days: 90}`
 
 限制：以備份「取代」時，新建立的書籤不會逐筆記錄（被取代掉的舊書籤有完整快照可還原，但若同一 id 已被新書籤佔用，會顯示無法還原）。
-匯入書籤（新增列）本身不記錄，只記錄標籤與刪除。
+增量匯入書籤（新增列 / 位置）本身不記錄，只記錄標籤與刪除；取代模式例外（見上）。
+書籤快照包含它的位置（`bookmark_locations`），還原刪除時位置一起回來。若同一網址已有另一筆書籤（每個網址只能有一筆），
+那筆刪除會顯示為無法還原。

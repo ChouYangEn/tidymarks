@@ -7,7 +7,7 @@ from flask import Blueprint, jsonify, render_template, request
 
 from ..db import get_db
 from ..schema_store import load_schema
-from ..services import history
+from ..services import history, locations
 from ..services import tags as tagsvc
 
 bp = Blueprint("table", __name__)
@@ -19,6 +19,8 @@ SORT_COLUMNS = {"id": "b.id", "title": "b.title COLLATE NOCASE", "url": "b.url",
                 "added_at": "b.added_at"}
 UNTAGGED = "__none__"   # per-dimension filter value meaning "(未標記)"
 EMPTY_ACCOUNT = "__empty__"  # account filter value meaning "no account label"
+LOC_FILTERS = {"missing": "只看已從瀏覽器移除的", "multi": "只看在多個地方的",
+               "bookmarklet": "只看小書籤（javascript:）"}
 SOURCE_FILTERS = {"manual": "含手動標記", "rule": "含規則標記", "ai": "含 AI 標記",
                   "default": "含預設值", "locked": "含鎖定格"}
 
@@ -52,6 +54,7 @@ def parse_params(args, schema) -> dict:
         # None/"" = all accounts; "__empty__" = bookmarks imported without account
         "account": ("" if args.get("account") == EMPTY_ACCOUNT else (args.get("account") or None)),
         "folder": (args.get("folder") or "").strip(),
+        "loc": args.get("loc") if args.get("loc") in LOC_FILTERS else "",
         "dim_filters": dim_filters,
         "sort": sort, "dir": direction,
         "page": max(1, _int(args.get("page"), 1)),
@@ -62,16 +65,25 @@ def parse_params(args, schema) -> dict:
 def query_bookmarks(db, p: dict) -> tuple[list[dict], int]:
     """Run a filtered, sorted, paginated bookmark query.  Returns (rows, total)."""
     where, params = [], []
+    loc = "EXISTS (SELECT 1 FROM bookmark_locations l WHERE l.bookmark_id=b.id AND {})"
     if p["q"]:
         like = f"%{p['q']}%"
-        where.append("(b.title LIKE ? OR b.url LIKE ? OR b.folder LIKE ?)")
-        params += [like, like, like]
-    if p["account"] is not None:
-        where.append("b.account = ?")
-        params.append(p["account"])
+        where.append("(b.title LIKE ? OR b.url LIKE ? OR b.folder LIKE ? OR "
+                     + loc.format("l.folder LIKE ?") + ")")
+        params += [like, like, like, like]
+    if p["account"] is not None:   # primary account or any location
+        where.append("(b.account = ? OR " + loc.format("l.account = ?") + ")")
+        params += [p["account"], p["account"]]
     if p["folder"]:
-        where.append("(b.folder = ? OR b.folder LIKE ?)")
-        params += [p["folder"], p["folder"] + "/%"]
+        where.append("(b.folder = ? OR b.folder LIKE ? OR "
+                     + loc.format("(l.folder = ? OR l.folder LIKE ?)") + ")")
+        params += [p["folder"], p["folder"] + "/%"] * 2
+    if p.get("loc") == "missing":
+        where.append(loc.format("l.missing_since IS NOT NULL"))
+    elif p.get("loc") == "multi":
+        where.append(loc.format("(l.account <> COALESCE(b.account, '') OR l.folder <> COALESCE(b.folder, ''))"))
+    elif p.get("loc") == "bookmarklet":
+        where.append("lower(b.url) LIKE 'javascript:%'")
     if p.get("source") == "locked":
         where.append("EXISTS (SELECT 1 FROM tags t WHERE t.bookmark_id=b.id AND t.locked=1)")
     elif p.get("source"):
@@ -115,8 +127,12 @@ def _table_data(args):
     p = parse_params(args, schema)
     rows, total = query_bookmarks(db, p)
     tags = tagsvc.get_tags(db, [r["id"] for r in rows])
+    locs = locations.locations_for(db, [r["id"] for r in rows])
     for r in rows:
         r["tags"] = tags.get(r["id"], {})
+        r["locations"] = locs.get(r["id"], [])
+        r["loc"] = locations.summarize(r, r["locations"])
+        r["linkable"] = locations.is_openable(r["url"])
     pages = max(1, (total + p["page_size"] - 1) // p["page_size"])
     return db, schema, p, rows, total, pages
 
@@ -124,16 +140,17 @@ def _table_data(args):
 @bp.get("/")
 def index():
     db, schema, p, rows, total, pages = _table_data(request.args)
-    accounts = [r[0] for r in db.execute(
-        "SELECT DISTINCT account FROM bookmarks ORDER BY account").fetchall()]
+    accounts = sorted({(r[0] or "") for r in db.execute(
+        "SELECT account FROM bookmarks UNION SELECT account FROM bookmark_locations").fetchall()})
     folders = [r[0] for r in db.execute(
-        "SELECT DISTINCT folder FROM bookmarks WHERE folder <> '' ORDER BY folder").fetchall()]
+        "SELECT folder FROM bookmarks WHERE folder <> '' UNION "
+        "SELECT folder FROM bookmark_locations WHERE folder <> '' ORDER BY 1").fetchall()]
     has_time = db.execute(
         "SELECT 1 FROM bookmarks WHERE added_at IS NOT NULL LIMIT 1").fetchone() is not None
     grand_total = db.execute("SELECT COUNT(*) FROM bookmarks").fetchone()[0]
     return render_template("table.html", schema=schema, p=p, rows=rows, total=total,
                            pages=pages, accounts=accounts, folders=folders,
-                           has_time=has_time, page_sizes=PAGE_SIZES, SOURCE_FILTERS=SOURCE_FILTERS, UNTAGGED=UNTAGGED, EMPTY_ACCOUNT=EMPTY_ACCOUNT,
+                           has_time=has_time, page_sizes=PAGE_SIZES, SOURCE_FILTERS=SOURCE_FILTERS, LOC_FILTERS=LOC_FILTERS, UNTAGGED=UNTAGGED, EMPTY_ACCOUNT=EMPTY_ACCOUNT,
                            grand_total=grand_total, args=request.args,
                            url_with=lambda **kw: url_with(request.args, **kw))
 

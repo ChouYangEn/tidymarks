@@ -236,6 +236,8 @@ def _build_items(conn, schema, params):
     else:
         bms = conn.execute("SELECT * FROM bookmarks ORDER BY id").fetchall()
         existing = tags.get_tags(conn)
+    from . import locations
+    bms = locations.attach_fields(conn, bms)   # folder / account rules match any location
     items = []
     for b in bms:
         cur = existing.get(b["id"], {})

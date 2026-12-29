@@ -215,23 +215,24 @@ def test_unknown_values_reported_not_written(app, client):
 
 
 def test_matching_rules(app, client):
+    # one bookmark per URL (UNIQUE(url)): the same URL can no longer exist twice, so
+    # "ambiguous" cannot happen any more
     ids = insert(app, [("A", "https://same.example/", "", {}, "ai", "acc1"),
-                       ("B", "https://same.example/", "", {}, "ai", "acc2"),
+                       ("B", "https://other.example/", "", {}, "ai", "acc2"),
                        ("C", "https://uniq.example/", "", {}, "ai", "acc1")])
     schema = json.loads(Path(app.config["SCHEMA_PATH"]).read_text(encoding="utf-8"))
     conn = connect(app.config["DATABASE"])
     rows = [
         {"id": str(ids[0]), "url": "https://same.example/", "topic": "設計"},       # id+url
-        {"id": str(ids[2]), "url": "https://same.example/", "account": "acc2",
+        {"id": str(ids[2]), "url": "https://other.example/", "account": "acc2",
          "topic": "其他"},                                                            # id/url mismatch -> url+account
         {"url": "https://uniq.example/", "topic": "程式開發"},                      # url unique
-        {"url": "https://same.example/", "topic": "設計"},                          # ambiguous
         {"url": "https://new.example/", "title": "New", "topic": "設計"},           # unmatched
     ]
     records, info = xio.rows_to_records(rows, schema)
     plan = xio.run_reimport(conn, schema, records, {})
     assert plan["matched_by"] == {"id": 1, "url_account": 1, "url": 1}
-    assert plan["stats"]["ambiguous"] == 1 and plan["stats"]["unmatched"] == 1
+    assert plan["stats"].get("ambiguous", 0) == 0 and plan["stats"]["unmatched"] == 1
     plan = xio.run_reimport(conn, schema, records, {"create_new": True}, apply=True)
     assert plan["stats"]["created"] == 1
     assert tags_of(app, ids[1])["topic"]["value"] == "其他"

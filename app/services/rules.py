@@ -115,6 +115,12 @@ def extract_fields(bookmark, tags: dict | None = None) -> dict:
         "account": _get(bookmark, "account") or "", "added_at": _get(bookmark, "added_at") or "",
         "page_summary": _get(bookmark, "page_summary") or "",
     }
+    # one bookmark per URL: ``folders`` / ``accounts`` (locations.attach_fields) list
+    # every place it lives; a rule on folder / account matches ANY of them
+    for field, many in (("folder", "folders"), ("account", "accounts")):
+        vals = _get(bookmark, many)
+        if isinstance(vals, (list, tuple)) and len(vals) > 1:
+            f[field] = [str(v) for v in vals]
     for key, cell in (tags or {}).items():
         f["col:" + key] = _cell_values(cell)
     return f

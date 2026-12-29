@@ -119,7 +119,7 @@ def test_preview_writes_nothing(app, client, two_profiles):
     data = r.get_json()
     assert r.status_code == 200 and data["preview"] is True
     res = data["results"][0]
-    assert res["parsed"] == 2 and res["samples"] == ["A1", "A2"] and res["inserted"] == 0
+    assert res["parsed"] == 3 and res["samples"] == ["A1", "A2", "bad"] and res["inserted"] == 0
     with app.app_context():
         assert get_db().execute("SELECT COUNT(*) FROM bookmarks").fetchone()[0] == 0
 
@@ -131,21 +131,23 @@ def test_import_auto_account_and_errors_do_not_abort(app, client, two_profiles):
         "account_mode": "auto"})
     data = r.get_json()
     res = {x["key"]: x for x in data["results"]}
-    assert res["test_fake_ok:a"]["inserted"] == 2 and res["test_fake_ok:a"]["error"] is None
+    assert res["test_fake_ok:a"]["inserted"] == 3 and res["test_fake_ok:a"]["error"] is None
     assert res["test_fake_ok:b"]["inserted"] == 1
     assert res["test_fake_ok:c"]["error"] == "檔案被鎖住"
     assert "找不到設定檔" in res["test_fake_ok:zzz"]["error"]
     assert "未知的瀏覽器來源" in res["nope:x"]["error"]
-    assert data["totals"]["inserted"] == 3 and data["table_url"]
+    assert data["totals"]["inserted"] == 4 and data["table_url"]
     with app.app_context():
         rows = get_db().execute("SELECT url, account, folder FROM bookmarks ORDER BY url").fetchall()
     assert [tuple(x) for x in rows] == [
         ("https://a1.example/", "alice@example.com", "Bar/Dev"),
         ("https://a2.example/", "alice@example.com", "Bar"),
-        ("https://b1.example/", "bob", "Other")]
+        ("https://b1.example/", "bob", "Other"),
+        ("javascript:alert(1)", "alice@example.com", "Bar")]                 # bookmarklet kept
     # again -> all duplicates
     again = client.post("/api/import/local", json={"profiles": ["test_fake_ok:a"]}).get_json()
-    assert again["results"][0]["skipped"] == 2 and again["results"][0]["inserted"] == 0
+    assert again["results"][0]["skipped"] == 3 and again["results"][0]["inserted"] == 0
+    assert again["results"][0]["existing"] == 3 and again["results"][0]["missing"] == 0
 
 
 def test_import_fixed_account(app, client, two_profiles):

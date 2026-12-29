@@ -15,6 +15,17 @@
     const mode = (document.querySelector('input[name="li-account-mode"]:checked') || {}).value || "auto";
     return { account_mode: mode, account: $("li-account").value.trim() };
   }
+  const importMode = () =>
+    (document.querySelector('input[name="li-mode"]:checked') || {}).value || "add";
+
+  // replace mode deletes everything first: make the user type 取代
+  function confirmReplace(what) {
+    const total = Number($("local-import").dataset.total || 0);
+    const msg = `【取代全部資料】\n\n會先刪除目前全部 ${total} 筆書籤與它們的標籤，再只匯入：${what}。\n` +
+      "刪除的資料會記在「變更紀錄」，之後可以整批還原。\n\n確定要取代，請輸入「取代」：";
+    const ans = window.prompt(msg, "");
+    return ans != null && ans.trim() === "取代";
+  }
 
   function renderBrowser(b) {
     const found = b.profiles && b.profiles.length;
@@ -74,7 +85,8 @@
     const table = el("table", "li-table");
     const thead = el("thead");
     const hr = el("tr");
-    const cols = preview ? ["設定檔", "帳號", "書籤數", "範例"] : ["設定檔", "帳號", "解析", "新增", "重複略過"];
+    const cols = preview ? ["設定檔", "帳號", "書籤數", "範例"]
+      : ["設定檔", "帳號", "解析", "新增書籤", "新增位置", "已存在", "標記為已移除"];
     cols.forEach((c, i) => hr.append(el("th", i >= 2 && (!preview || i === 2) ? "num" : null, c)));
     thead.append(hr);
     const tbody = el("tbody");
@@ -90,7 +102,8 @@
         tr.append(el("td", "num", r.parsed));
         tr.append(el("td", "small muted truncate li-samples", (r.samples || []).join("、")));
       } else {
-        tr.append(el("td", "num", r.parsed), el("td", "num", r.inserted), el("td", "num", r.skipped));
+        tr.append(el("td", "num", r.parsed), el("td", "num", r.inserted),
+          el("td", "num", r.new_locations), el("td", "num", r.existing), el("td", "num", r.missing));
       }
       tbody.append(tr);
     });
@@ -99,12 +112,20 @@
     const summary = el("div", "alert " + (preview ? "alert-warn" : "alert-ok"));
     const body = el("div", "alert-body");
     if (preview) {
-      body.textContent = `預覽：共 ${t.parsed} 筆書籤（尚未寫入）。`;
+      body.textContent = `預覽：共 ${t.parsed} 筆書籤（尚未寫入）。` +
+        (data.mode === "replace" ? `正式執行時會先刪除目前的 ${data.current_bookmarks} 筆書籤。` : "");
     } else {
-      body.textContent = `已匯入：新增 ${t.inserted} 筆，重複略過 ${t.skipped} 筆。`;
+      body.textContent = (data.mode === "replace" ? `已取代：刪除 ${data.deleted} 筆舊書籤；` : "已匯入：") +
+        `新增書籤 ${t.inserted} 筆、新增位置 ${t.new_locations} 處、已存在 ${t.existing} 筆` +
+        (t.missing ? `、標記為已從瀏覽器移除 ${t.missing} 處` : "") + "。";
       const a = el("a", null, "到表格頁查看 →");
       a.href = data.table_url;
       body.append(" ", a);
+      if (data.batch_id) {
+        const h = el("a", null, "反悔？到變更紀錄還原 →");
+        h.href = `/history?batch=${encodeURIComponent(data.batch_id)}`;
+        body.append(" ", h);
+      }
     }
     summary.append(body);
     result.replaceChildren(summary, table);
@@ -118,7 +139,7 @@
     try {
       const data = await api("/api/import/local", {
         method: "POST",
-        body: Object.assign({ preview }, accountPayload(), payload),
+        body: Object.assign({ preview, mode: importMode() }, accountPayload(), payload),
       });
       renderResult(data);
       statusEl.textContent = "";
@@ -139,12 +160,14 @@
     const acc = accountPayload();
     if (acc.account_mode === "fixed" && !acc.account &&
         !confirm("帳號是空白的，所有書籤會歸到「(未指定)」。要繼續嗎？")) return;
+    if (!preview && importMode() === "replace" && !confirmReplace(`${profiles.length} 個勾選的設定檔`)) return;
     run({ profiles }, preview, status);
   }
 
   function runManual(preview) {
     const path = $("li-man-path").value.trim();
     if (!path) { $("li-man-path").focus(); return; }
+    if (!preview && importMode() === "replace" && !confirmReplace(path)) return;
     run({ source: $("li-man-source").value, path }, preview, $("li-man-status"));
   }
 

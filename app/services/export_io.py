@@ -409,15 +409,19 @@ BOOKMARK_FIELDS = ["id", "url", "title", "folder", "account", "added_at", "modif
 
 
 def make_backup(db, schema) -> dict:
+    from . import locations
     rows = [dict(r) for r in db.execute(
         f"SELECT {', '.join(BOOKMARK_FIELDS)} FROM bookmarks ORDER BY id")]
     tags = tagsvc.get_tags(db)
+    locs = locations.locations_for(db, [r["id"] for r in rows])
     for r in rows:
         r["tags"] = {k: {"value": (t["values"] if tagsvc.is_list_value(t["value"]) else t["value"]),
                          "source": t["source"], "confidence": t["confidence"],
                          "updated_at": t["updated_at"], "rule_id": t.get("rule_id"),
                          "locked": bool(t.get("locked"))}
                      for k, t in tags.get(r["id"], {}).items()}
+        r["locations"] = [{k: l[k] for k in locations.LOC_FIELDS if k not in ("id", "bookmark_id")}
+                          for l in locs.get(r["id"], [])]
     return {"format": BACKUP_FORMAT, "version": 1, "exported_at": now_iso(),
             "schema": schema, "bookmarks": rows}
 
@@ -427,30 +431,69 @@ def validate_backup(data) -> dict:
         raise ReimportError("不是 bookmark-tagger 完整備份檔")
     if not isinstance(data.get("bookmarks"), list):
         raise ReimportError("備份檔缺少 bookmarks 陣列")
+    for b in data["bookmarks"]:
+        if isinstance(b, dict) and b.get("locations") is not None and not isinstance(b["locations"], list):
+            raise ReimportError("備份檔的 locations 必須是陣列")
     return data
 
 
+def _backup_locations(b) -> list[dict]:
+    """Locations of one backup bookmark; old (v1) backups get one derived from folder / account."""
+    locs = b.get("locations")
+    if isinstance(locs, list) and locs:
+        return [l for l in locs if isinstance(l, dict)]
+    acc = b.get("account") or ""
+    return [{"source_key": "legacy:" + acc, "account": acc, "folder": b.get("folder") or "",
+             "title": b.get("title"), "added_at": b.get("added_at"),
+             "first_seen_at": b.get("created_at")}]
+
+
 def restore_backup_replace(db, data, *, commit=True) -> dict:
-    """Wipe bookmarks + tags and restore the backup verbatim (ids kept)."""
+    """Wipe bookmarks + tags + locations and restore the backup (ids kept).
+
+    One bookmark per URL: an old backup holding the same URL under several
+    accounts is merged into the first one (its locations added, a tag kept when
+    it beats the existing cell: locked > manual > rule > ai > default > newer)."""
     validate_backup(data)
+    from . import locations
     try:
         from . import history   # logged: the wiped bookmarks can be restored from 變更紀錄
         history.delete_all_bookmarks(db)
-        nb = nt = 0
+        nb = nt = merged = 0
         for b in data["bookmarks"]:
+            if not isinstance(b, dict):
+                continue
             url = (b.get("url") or "").strip()
             if not url:
                 continue
-            cur = db.execute(
-                "INSERT OR IGNORE INTO bookmarks(id, url, title, folder, account, added_at, "
-                "modified_at, page_summary, created_at) VALUES (?,?,?,?,?,?,?,?,?)",
-                (b.get("id"), url, b.get("title"), b.get("folder"), b.get("account") or "",
-                 b.get("added_at"), b.get("modified_at"), b.get("page_summary"),
-                 b.get("created_at") or now_iso()))
-            if not cur.rowcount:
-                continue
-            bid = cur.lastrowid if b.get("id") is None else b["id"]
-            nb += 1
+            bid = locations.find_bookmark_id(db, url)
+            if bid is not None:
+                merged += 1
+            else:
+                vals = (url, b.get("title"), b.get("folder"), b.get("account") or "",
+                        b.get("added_at"), b.get("modified_at"), b.get("page_summary"),
+                        b.get("created_at") or now_iso())
+                cur = db.execute(
+                    "INSERT OR IGNORE INTO bookmarks(id, url, title, folder, account, added_at, "
+                    "modified_at, page_summary, created_at) VALUES (?,?,?,?,?,?,?,?,?)",
+                    (b.get("id"),) + vals)
+                if not cur.rowcount:          # id already taken: keep the data, new id
+                    cur = db.execute(
+                        "INSERT INTO bookmarks(url, title, folder, account, added_at, modified_at, "
+                        "page_summary, created_at) VALUES (?,?,?,?,?,?,?,?)", vals)
+                    bid = cur.lastrowid
+                else:
+                    bid = cur.lastrowid if b.get("id") is None else b["id"]
+                nb += 1
+            for l in _backup_locations(b):
+                ts = l.get("first_seen_at") or b.get("created_at") or now_iso()
+                db.execute(
+                    "INSERT OR IGNORE INTO bookmark_locations(bookmark_id, source_key, account, folder, "
+                    "root, title, added_at, first_seen_at, last_seen_at, missing_since) "
+                    "VALUES (?,?,?,?,?,?,?,?,?,?)",
+                    (bid, l.get("source_key") or "legacy:", l.get("account") or "",
+                     l.get("folder") or "", l.get("root") or "", l.get("title"), l.get("added_at"),
+                     ts, l.get("last_seen_at") or ts, l.get("missing_since")))
             for key, t in (b.get("tags") or {}).items():
                 t = t if isinstance(t, dict) else {"value": t}
                 stored = tagsvc.encode_value(t.get("value"))
@@ -459,17 +502,25 @@ def restore_backup_replace(db, data, *, commit=True) -> dict:
                 src = t.get("source") or "manual"
                 locked = t.get("locked")
                 locked = (src == "manual") if locked is None else bool(locked)
-                db.execute("INSERT INTO tags(bookmark_id, dim_key, value, source, confidence, "
+                upd = t.get("updated_at") or now_iso()
+                old = db.execute("SELECT source, locked, updated_at FROM tags WHERE bookmark_id=? "
+                                 "AND dim_key=?", (bid, key)).fetchone()
+                if old is not None:
+                    rank = locations.TAG_SOURCE_RANK
+                    if (int(bool(old[1])), rank.get(old[0], -1), old[2] or "") >= \
+                            (int(locked), rank.get(src, -1), upd):
+                        continue
+                db.execute("INSERT OR REPLACE INTO tags(bookmark_id, dim_key, value, source, confidence, "
                            "updated_at, rule_id, locked) VALUES (?,?,?,?,?,?,?,?)",
-                           (bid, key, stored, src, t.get("confidence"),
-                            t.get("updated_at") or now_iso(), t.get("rule_id"), int(locked)))
+                           (bid, key, stored, src, t.get("confidence"), upd, t.get("rule_id"),
+                            int(locked)))
                 nt += 1
         if commit:
             db.commit()
     except Exception:
         db.rollback()
         raise
-    return {"bookmarks": nb, "tags": nt}
+    return {"bookmarks": nb, "tags": nt, "merged": merged}
 
 
 # ------------------------------------------------------------------------ LLM
@@ -768,6 +819,15 @@ def _s(v):
 
 
 # ---------------------------------------------------------------- the engine
+def _record_reimport_location(db, bid, rec, account, opts):
+    """A bookmark created by 回匯 gets a location row like any other import."""
+    from . import locations
+    locations.record_location(
+        db, bid, locations.upload_key(account, opts.get("filename") or "回匯"),
+        account=account, folder=_s(rec.get("folder")), title=_s(rec.get("title")) or None,
+        added_at=_s(rec.get("added_at")) or None)
+
+
 def run_reimport(db, schema, records, opts, apply=False, info=None, commit=True) -> dict:
     """Match records, validate values, compute (and optionally apply) tag changes.
 
@@ -829,10 +889,12 @@ def run_reimport(db, schema, records, opts, apply=False, info=None, commit=True)
                     unmatched.append({"line": rec["line"], "url": url, "title": label,
                                       "reason": "找不到對應書籤"})
                     continue
-                key = (url, acc)
+                key = url               # bookmarks are UNIQUE(url); accounts become locations
                 is_new = True
                 if key in pending_new:
                     bid = pending_new[key]
+                    if apply and bid > 0:
+                        _record_reimport_location(db, bid, rec, acc, opts)
                 else:
                     if apply:
                         cur = db.execute(
@@ -842,6 +904,7 @@ def run_reimport(db, schema, records, opts, apply=False, info=None, commit=True)
                              _s(rec.get("added_at")) or None, _s(rec.get("modified_at")) or None,
                              _s(rec.get("page_summary")) or None, now_iso()))
                         bid = cur.lastrowid
+                        _record_reimport_location(db, bid, rec, acc, opts)
                     else:
                         bid = -(len(pending_new) + 1)
                     pending_new[key] = bid

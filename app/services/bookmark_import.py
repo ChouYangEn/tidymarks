@@ -9,13 +9,14 @@ shared ``normalize()`` patching). This module keeps the old public API:
   "/"-joined path; a "/" inside one folder name becomes "／").
 * :func:`parse_netscape_html`, :func:`parse_chrome_json` - single-format parsers
   (legacy output: folder segments joined verbatim).
-* :func:`insert_bookmarks` - write parsed items to the database.
+* :func:`insert_bookmarks` - write parsed items to the database (one bookmark per URL,
+  every occurrence a location: services/locations.py).
 """
 from __future__ import annotations
 
 import sqlite3
 
-from ..db import now_iso
+from . import locations
 from .bookmark_sources import base as _base
 from .bookmark_sources.base import ImportFormatError, decode_bytes, normalize  # noqa: F401
 from .bookmark_sources.file_formats import (parse_chromium_records,  # noqa: F401
@@ -62,39 +63,16 @@ def parse_bookmarks(content) -> list[dict]:
 
 
 # ---------------------------------------------------------------------- insert
-def insert_bookmarks(db: sqlite3.Connection, items: list[dict], account: str | None
-                     ) -> tuple[int, int]:
-    """Insert parsed bookmarks for ``account``.  Returns (inserted, skipped_duplicates).
+def insert_bookmarks(db: sqlite3.Connection, items: list[dict], account: str | None,
+                     *, source_key: str | None = None) -> tuple[int, int]:
+    """Insert parsed bookmarks.  Returns (inserted, already_existing).
 
-    Duplicates are detected via UNIQUE(url, account).  An existing row is kept
-    but missing title/folder/added_at/modified_at are filled in.  ``account``
-    None is stored as '' so the UNIQUE constraint works (NULLs never collide).
+    One bookmark per URL (across accounts): a known URL only gets a location
+    (``source_key`` + folder) and its blank title / folder / account / times
+    filled.  See :func:`app.services.locations.import_items` for the full
+    counts, missing-marking and replace-mode logging.
     """
-    account = (account or "").strip()
-    created = now_iso()
-    inserted = skipped = 0
-    for it in items:
-        url = (it.get("url") or "").strip()
-        if not url:
-            continue
-        cur = db.execute(
-            """INSERT OR IGNORE INTO bookmarks(url, title, folder, account, added_at,
-                                               modified_at, created_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?)""",
-            (url, it.get("title"), it.get("folder"), account,
-             it.get("added_at"), it.get("modified_at"), created))
-        if cur.rowcount:
-            inserted += 1
-        else:
-            skipped += 1
-            db.execute(
-                """UPDATE bookmarks SET
-                     title = COALESCE(NULLIF(title, ''), ?),
-                     folder = COALESCE(NULLIF(folder, ''), ?),
-                     added_at = COALESCE(added_at, ?),
-                     modified_at = COALESCE(modified_at, ?)
-                   WHERE url=? AND account=?""",
-                (it.get("title"), it.get("folder"), it.get("added_at"),
-                 it.get("modified_at"), url, account))
-    db.commit()
-    return inserted, skipped
+    if source_key is None:
+        source_key = locations.upload_key(account)
+    c = locations.import_items(db, items, account, source_key=source_key)
+    return c["inserted"], c["existing"]

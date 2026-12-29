@@ -4,13 +4,14 @@
 <div class="page-head">
   <div>
     <h2>匯入書籤</h2>
-    <p class="muted">直接讀取這台電腦上的 Chrome、Edge、Firefox、Tor、DuckDuckGo 等瀏覽器書籤，或上傳任何瀏覽器「匯出書籤」產生的 HTML、Chromium <code>Bookmarks</code> JSON、Firefox 備份 JSON。同一帳號下重複的網址會自動略過。</p>
+    <p class="muted">直接讀取這台電腦上的 Chrome、Edge、Firefox、Tor、DuckDuckGo 等瀏覽器書籤，或上傳任何瀏覽器「匯出書籤」產生的 HTML、Chromium <code>Bookmarks</code> JSON、Firefox 備份 JSON。</p>
+    <p class="muted small">同一個網址只算一筆書籤（不分帳號、設定檔），標籤只要分類一次；它出現在哪些瀏覽器、帳號、資料夾都會記成「位置」，表格裡顯示為「另有 N 處」。再次匯入只會新增，不會覆蓋你整理過的標題與標籤。</p>
   </div>
 </div>
 
 <div class="grid-2" style="grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);">
   <div>
-  <section class="card local-import" id="local-import">
+  <section class="card local-import" id="local-import" data-total="{{ total }}">
     <h3 class="card-title">從這台電腦的瀏覽器匯入</h3>
     <p class="small muted" style="margin-top: 0;">只讀取書籤，不會修改瀏覽器。瀏覽器開著也可以讀。</p>
     <div class="row">
@@ -26,6 +27,11 @@
         <label><input type="radio" name="li-account-mode" value="auto" checked> 每個設定檔自動當作一個帳號（建議）</label>
         <label class="row gap-sm"><input type="radio" name="li-account-mode" value="fixed"> 全部用同一個帳號：
           <input type="text" id="li-account" list="account-list" placeholder="例如 me@gmail.com" size="24"></label>
+      </fieldset>
+      <fieldset class="li-mode">
+        <legend class="small muted">匯入方式</legend>
+        <label><input type="radio" name="li-mode" value="add" checked> <b>增量匯入</b>（建議）：新的書籤加進來，已有的保留；瀏覽器裡刪掉或搬走的會標記「已從瀏覽器移除」，資料不會消失</label>
+        <label class="li-mode-danger"><input type="radio" name="li-mode" value="replace"> <b>用這個設定檔取代全部資料</b>：先刪除目前全部書籤與標籤，再只匯入勾選的設定檔（可到「變更紀錄」整批還原）</label>
       </fieldset>
       <div class="row">
         <button type="button" id="li-preview">預覽</button>
@@ -103,9 +109,9 @@
 
     <section class="card card-danger">
       <h3 class="card-title">危險區</h3>
-      <p class="small muted">刪除所有書籤與標籤，無法復原。</p>
+      <p class="small muted">刪除所有書籤與標籤。誤刪時可到「變更紀錄」整批還原。</p>
       <form method="post" action="{{ url_for('importer.clear_all') }}"
-            onsubmit="return confirm('確定要清空所有書籤與標籤嗎？此動作無法復原。');">
+            onsubmit="return confirm('確定要清空所有書籤與標籤嗎？之後可到「變更紀錄」整批還原。');">
         <button type="submit" class="danger">清空所有資料</button>
       </form>
     </section>

@@ -21,8 +21,67 @@
 | `gecko.py` | `firefox`、`tor`（讀 `places.sqlite`）與 `firefox_json` 檔案格式 |
 | `duckduckgo.py` | `duckduckgo` |
 
-外部只透過 `app/services/bookmark_import.py`（`parse_bookmarks`、`insert_bookmarks`）與
-`app/blueprints/importer.py`（API）使用它們。
+外部只透過 `app/services/bookmark_import.py`（`parse_bookmarks`、`insert_bookmarks`）、
+`app/services/locations.py`（`import_items`：寫入資料庫）與 `app/blueprints/importer.py`（API）使用它們。
+
+## 0. 書籤的身分：同一網址＝一筆書籤，每個出現的地方是一個「位置」
+
+- **一個網址只有一筆書籤**（`bookmarks` 是 `UNIQUE(url)`），不分帳號、瀏覽器、設定檔。標籤跟著書籤走，只要分類一次。
+- 網址比對：去掉前後空白後完全相同；另外 `https://host` 與 `https://host/`（路徑空白 vs. `/`）視為同一個。
+  其他結尾斜線差異（`/a` 與 `/a/`）視為**不同**網址（伺服器可能真的不同）。
+- 同一網址出現在不同資料夾、不同帳號 / 設定檔時，每一處記成 `bookmark_locations` 的一列：
+
+| 欄位 | 說明 |
+|---|---|
+| `bookmark_id` | 所屬書籤（刪書籤時一起刪） |
+| `source_key` | 來源：本機設定檔用 `Profile.key`（例 `chrome:Profile 5`、`edge:Default`）；上傳 / 貼上用 `upload:<帳號>/<檔名>`；舊資料升級時是 `legacy:<帳號>` |
+| `account` / `folder` / `root` / `title` / `added_at` | 那個位置的帳號、資料夾、根類型、標題、加入時間 |
+| `first_seen_at` / `last_seen_at` | 第一次 / 最近一次匯入時看到 |
+| `missing_since` | 完整重新掃描那個設定檔時已經不在了（被刪或搬走）→ 記下時間；之後又出現就清掉 |
+
+唯一鍵 `UNIQUE(bookmark_id, source_key, folder)`。`bookmarks.folder` / `bookmarks.account` 保留為**主要位置**
+（第一次看到的地方），匯出、分群照舊用它；表格的帳號 / 資料夾篩選、關鍵字、規則的 `folder` / `account`
+欄位則比對**任一位置**（規則見 `locations.attach_fields`：主要位置＋仍存在的位置）。
+表格的資料夾欄會顯示「另有 N 處」，點開看每個位置；已移除的位置標「已從瀏覽器移除 / 搬走」，
+篩選「位置」可只看已移除的、在多處的、或小書籤。
+
+### 增量匯入（預設）
+
+`locations.import_items(db, items, account, source_key=..., full_scan=...)`：
+
+- 新網址 → 新增書籤＋一個位置。
+- 已有的網址 → 只新增 / 更新位置（`last_seen_at`），書籤本身**只補空白**的標題、資料夾、帳號、時間；
+  你整理過的標題與標籤永遠不會被覆蓋。
+- 匯入本機設定檔是「完整掃描」（`full_scan=True`）：這個 `source_key` 這次沒看到的位置會被標 `missing_since`；
+  **書籤不會被刪除**，所以在瀏覽器裡刪掉後，這裡仍然保留。上傳 / 貼上只是部分快照，不會標記任何移除。
+- 舊資料的 `legacy:` 位置在下次匯入同帳號、同資料夾時會被「認領」改成真正的來源，不會重複。
+- 回傳 `{inserted 新增書籤, new_locations 新增位置, existing 已存在, missing 標記為已移除, reappeared 重新出現}`。
+
+### 取代模式（「用這個設定檔取代全部資料」）
+
+`POST /api/import/local` 加 `"mode": "replace"`：先讀完所有勾選的設定檔（任何一個失敗就整個取消，什麼都不改），
+再在**一個變更紀錄批次**（actor `import`）裡 `history.delete_all_bookmarks()` 刪除全部書籤、標籤、位置，
+接著匯入；新建立的書籤也逐筆記在同一批，所以到 **變更紀錄** 「還原整批」就會刪掉新匯入的、放回原本的書籤（含標籤與位置）。
+
+### 舊資料庫升級（自動、只做一次）
+
+啟動時 `db.init_db()` → `locations.migrate_url_identity()`：偵測到舊的 `UNIQUE(url, account)` 才執行。
+
+1. 先用 SQLite backup API 把整個資料庫複製成 `<db>-bak-<YYYYmmdd-HHMMSS>`（例 `data/app.db-bak-20261229-135854`，
+   `.gitignore` 的 `data/*.db-*` 已排除）。
+2. 每一列建立一個 `legacy:<帳號>` 位置。
+3. 同網址的多列合併進**最舊**（id 最小）的一列：每個欄位取最好的標籤——鎖定 > 未鎖定，再來手動 > 規則 > AI > 預設值，
+   同級取 `updated_at` 較新的；空白的標題 / 資料夾等由其他列補上；位置全部搬過去；被併掉那列過去的標籤變更紀錄改指向保留的那列。
+   整個合併記成一批變更紀錄（actor `merge`「合併」），被併掉的書籤留有快照（因網址已存在，不能單獨還原）。
+4. 重建 `bookmarks` 表為 `UNIQUE(url)`（保留 id 與 AUTOINCREMENT 計數，標籤與位置的外鍵不變），檢查 `foreign_key_check`。
+   全部在一個交易裡，失敗就整個退回。已升級過的資料庫不會再做。
+
+### 小書籤（`javascript:`）
+
+`javascript:` 書籤（bookmarklet）會保留並可匯出成 Netscape HTML（瀏覽器接受），但：
+表格 / 分群頁只顯示文字和「小書籤」標記，**永遠不會變成可點的連結**；`page_fetch` 只抓 http(s)；
+開啟瀏覽器的功能也會略過它。判斷用 `locations.is_openable(url)` / `is_bookmarklet(url)`。
+規則可用 `scheme` 欄位等於 `javascript` 把它們分到自己的分類。
 
 ## 1. 統一格式 `BookmarkRecord`
 
@@ -45,8 +104,8 @@
 每個 adapter 只要把自己的資料轉成 `BookmarkRecord`，下面這些規則由 `normalize()` 統一套用，
 adapter 不必自己處理：
 
-- 只保留 `http://`、`https://`、`ftp://`、`file:` 網址（丟掉 `javascript:`、`place:`、`about:`、`chrome://` …）
-- 標題的空白摺疊成一個；空標題 → 網址
+- 只保留 `http://`、`https://`、`ftp://`、`file:` 網址與 `javascript:` 小書籤（丟掉 `place:`、`about:`、`chrome://`、`data:` …）
+- 標題的空白摺疊成一個；空標題 → 網址（小書籤 → `(小書籤)`）
 - 資料夾名稱空白摺疊；空名稱 → `(未命名)`
 - **資料夾名稱裡的 `/` 換成全形 `／`**：資料庫的 `folder` 欄用 `/` 分層，名稱叫 `A/B` 的資料夾若不換，
   會被誤認成兩層。換成 `／` 後畫面上幾乎一樣，而且匯出再匯入結果不變
@@ -177,27 +236,39 @@ API 不會讀任意檔案。
 
 ```json
 {"profiles": ["chrome:Default", "firefox:Profiles/abc.default-release"],
- "account_mode": "auto", "account": "", "preview": true, "extra": []}
+ "account_mode": "auto", "account": "", "preview": true, "extra": [], "mode": "add"}
 ```
 
 或手動指定路徑：`{"source": "tor", "path": "D:\\Tor Browser", "account_mode": "auto"}`。
 
 - `account_mode: "auto"`：每個設定檔用自己的 `account_hint`（沒有就用設定檔名稱）當帳號；
   `"fixed"`：全部用 `account`
-- `preview: true`：只讀不寫，每個設定檔回傳筆數、資料夾數與最多 5 個範例標題
+- `mode`：`"add"`（預設，增量）或 `"replace"`（取代全部資料，見上方「取代模式」）
+- `preview: true`：只讀不寫，每個設定檔回傳筆數、資料夾數與最多 5 個範例標題，另回 `current_bookmarks`
 - 回應：
 
 ```json
-{"preview": false, "table_url": "/",
- "totals": {"parsed": 120, "inserted": 100, "skipped": 20},
+{"preview": false, "mode": "add", "table_url": "/",
+ "totals": {"parsed": 120, "inserted": 100, "new_locations": 5, "existing": 20, "missing": 3,
+            "reappeared": 0, "skipped": 20},
  "results": [{"key": "chrome:Default", "name": "Default", "source": "chrome", "account": "me@gmail.com",
-              "parsed": 120, "inserted": 100, "skipped": 20, "error": null}]}
+              "parsed": 120, "inserted": 100, "new_locations": 5, "existing": 20, "missing": 3,
+              "reappeared": 0, "skipped": 20, "error": null}]}
 ```
 
-單一設定檔失敗（找不到、被鎖、格式不支援）只會在該列的 `error` 顯示，其他照常匯入。
-沒有任何設定檔時回 400。匯入與上傳表單一樣不建立變更紀錄批次（同 `POST /import`）。
+`skipped` 是 `existing` 的舊名稱（相容用）。取代模式另回 `deleted`（刪掉幾筆舊書籤）與 `batch_id`（變更紀錄批次）。
+
+增量模式：單一設定檔失敗（找不到、被鎖、格式不支援）只會在該列的 `error` 顯示，其他照常匯入；
+取代模式：任何一個失敗就回 400，什麼都不改。沒有任何設定檔時回 400。
+增量匯入不建立變更紀錄批次（同 `POST /import`）；取代模式會。
 
 ### `POST /import`（原有表單）
 
 上傳檔案或貼上內容，經 `parse_bookmarks()` → `parse_file()` 自動判斷格式（Netscape HTML、
-Chromium JSON、Firefox 備份 JSON）。
+Chromium JSON、Firefox 備份 JSON），以 `source_key = upload:<帳號>/<檔名>` 增量匯入（不標記移除）。
+
+### 完整備份
+
+`export_io.make_backup()` 每筆書籤多一個 `locations` 陣列；`restore_backup_replace()` 還原位置。
+沒有 `locations` 的舊備份會由 `folder` / `account` 產生一個 `legacy:` 位置；舊備份裡同網址在多個帳號的列
+會合併成一筆（位置都保留，標籤依上面的合併規則取較好的）。

@@ -69,6 +69,7 @@
     <span id="export-sel-count" class="badge badge-accent">已勾選 0 個群組</span>
     <button type="submit" class="btn-primary" id="btn-export-selected">匯出勾選的群組為書籤檔 (Chrome / Firefox)</button>
     <button type="submit" id="btn-export-all">匯出全部</button>
+    <button type="button" data-launch-from="clusters" data-export-json="/clusters/export.json?{{ export_qs }}" title="每個勾選的群組開成一個視窗（未勾選＝全部）">在瀏覽器開啟…</button>
   </div>
   <div class="row hint">
     <span>匯回瀏覽器：<b>Chrome</b> → 書籤管理員 → ⋮ → 匯入書籤；<b>Firefox</b> → 書籤 → 管理書籤 → 匯入與備份 → 從 HTML 匯入。</span>
@@ -129,7 +130,7 @@
       </div>{% endif %}
       {% for it in items %}
         <div class="cl-item">
-          <a href="{{ it.url }}" target="_blank" rel="noopener noreferrer">{{ it.title or it.url }}</a>
+          {% if (it.url or '').strip().lower().startswith(('http://', 'https://', 'ftp://', 'file:')) %}<a href="{{ it.url }}" target="_blank" rel="noopener noreferrer">{{ it.title or it.url }}</a>{% else %}<span class="badge">小書籤</span> {{ it.title or it.url }}{% endif %}
           <div class="url" title="{{ it.url }}">{{ it.url }}</div>
           <div class="meta">資料夾：{{ it.folder or '—' }}{% if it.account %} · 帳號：{{ it.account }}{% endif %} · 時間：{{ it.time or '—' }}</div>
           <div>{% for c in it.chips %}<span class="chip {{ c.source }}" title="{{ c.dim }}（{{ 'AI' if c.source == 'ai' else '手動' }}）">{{ c.value }}</span>{% endfor %}</div>
@@ -153,6 +154,7 @@
 </div>
 {% endblock %}
 {% block scripts %}
+{% include "_open_dialog.html" %}<script src="{{ url_for('static', filename='launcher.js') }}"></script>
 <script>
 // 匯出勾選：sidebar checkboxes belong to #cl-export-form via form="…"; this only adds conveniences.
 (function () {

@@ -27,7 +27,9 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
-ALLOWED_SCHEMES = ("http://", "https://", "ftp://", "file:")
+# javascript: = bookmarklets: kept (and exported), but never rendered as a link, fetched or opened.
+ALLOWED_SCHEMES = ("http://", "https://", "ftp://", "file:", "javascript:")
+BOOKMARKLET_SCHEME = "javascript:"
 FOLDER_SEP = "/"
 FOLDER_SEP_PATCH = "／"   # a "/" inside one folder name would split the path: use the full-width slash
 
@@ -104,7 +106,8 @@ def clean_folder_name(name) -> str:
 def normalize(rec: BookmarkRecord) -> BookmarkRecord | None:
     """Shared patching applied to every record from every adapter. None = drop it.
 
-    - only http(s)/ftp/file URLs (drops javascript:, place:, about:, chrome:// ...)
+    - only http(s)/ftp/file URLs and javascript: bookmarklets
+      (drops place:, about:, chrome://, data: ...)
     - title whitespace collapsed; empty title -> URL
     - folder names cleaned; "/" inside a name -> "／" so the path stays unambiguous
     - times re-emitted as ISO UTC; impossible dates -> None
@@ -112,7 +115,8 @@ def normalize(rec: BookmarkRecord) -> BookmarkRecord | None:
     if not url_ok(rec.url):
         return None
     url = rec.url.strip()
-    title = " ".join((rec.title or "").split()) or url
+    title = " ".join((rec.title or "").split()) or (
+        "(小書籤)" if url.lower().startswith(BOOKMARKLET_SCHEME) else url)
     return BookmarkRecord(
         url=url, title=title,
         folder_path=tuple(clean_folder_name(p) for p in rec.folder_path),

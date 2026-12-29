@@ -11,8 +11,8 @@ from flask import Blueprint, flash, jsonify, redirect, render_template, request,
 
 from ..db import get_db
 from ..services import bookmark_sources as bsrc
-from ..services.bookmark_import import ImportFormatError, insert_bookmarks, parse_bookmarks
-from ..services import history
+from ..services.bookmark_import import ImportFormatError, parse_bookmarks
+from ..services import history, locations
 
 bp = Blueprint("importer", __name__)
 
@@ -44,19 +44,23 @@ def import_submit():
         flash("請選擇檔案或貼上書籤內容")
         return redirect(url_for("importer.import_page"))
 
-    total_ins = total_skip = 0
+    total_ins = total_loc = total_ex = 0
     for name, content in sources:
         try:
             items = parse_bookmarks(content)
         except ImportFormatError as e:
             flash(f"{name}：{e}")
             continue
-        ins, skip = insert_bookmarks(db, items, account)
-        total_ins += ins
-        total_skip += skip
-        flash(f"{name}：解析 {len(items)} 筆，新增 {ins} 筆，重複略過 {skip} 筆")
+        # uploads are partial snapshots: they add locations but never mark anything missing
+        c = locations.import_items(db, items, account, source_key=locations.upload_key(account, name))
+        total_ins += c["inserted"]
+        total_loc += c["new_locations"]
+        total_ex += c["existing"]
+        flash(f"{name}：解析 {len(items)} 筆，新增書籤 {c['inserted']} 筆，"
+              f"新增位置 {c['new_locations']} 處，已存在 {c['existing']} 筆")
     if len(sources) > 1:
-        flash(f"合計新增 {total_ins} 筆，重複略過 {total_skip} 筆（帳號：{account or '(未指定)'}）")
+        flash(f"合計新增書籤 {total_ins} 筆，新增位置 {total_loc} 處，已存在 {total_ex} 筆"
+              f"（帳號：{account or '(未指定)'}）")
     return redirect(url_for("table.index"))
 
 
@@ -107,43 +111,97 @@ def _resolve_profiles(data, env):
     return out
 
 
+COUNT_KEYS = ("parsed", "inserted", "new_locations", "existing", "missing", "reappeared")
+
+
 @bp.post("/api/import/local")
 def api_import_local():
+    """Read local browser profiles.  ``mode``: "add" (default, incremental: new
+    URLs added, known URLs get a location, locations of this profile that are no
+    longer in the browser are marked missing) or "replace" (delete every bookmark
+    in one history batch, restorable from /history, then import)."""
     data = request.get_json(silent=True) or {}
     env = _env(data.get("extra") or [])
     targets = _resolve_profiles(data, env)
     if not targets:
         return jsonify({"error": "請至少勾選一個設定檔"}), 400
+    mode = data.get("mode") or "add"
+    if mode not in ("add", "replace"):
+        return jsonify({"error": f"未知的匯入模式 {mode}"}), 400
     preview = bool(data.get("preview"))
     auto = (data.get("account_mode") or "auto") != "fixed"
     fixed_account = (data.get("account") or "").strip()
-    db = None if preview else get_db()
 
     results = []
-    totals = {"parsed": 0, "inserted": 0, "skipped": 0}
     for key, prof, err in targets:
         res = {"key": key, "name": prof.name if prof else key,
-               "source": prof.source_id if prof else "", "account": None,
-               "parsed": 0, "inserted": 0, "skipped": 0, "error": err}
+               "source": prof.source_id if prof else "", "account": None, "error": err,
+               **{k: 0 for k in COUNT_KEYS}, "skipped": 0}
         if prof is not None:
             res["account"] = (prof.account_hint or prof.name) if auto else fixed_account
             try:
                 records = bsrc.read_profile(prof)
                 res["parsed"] = len(records)
+                res["_items"] = [dict(r.to_item(), root=r.root) for r in records]
+                res["_key"] = prof.key
                 if preview:
                     res["samples"] = [r.title for r in records[:PREVIEW_SAMPLES]]
                     res["folders"] = len({r.folder for r in records})
-                else:
-                    ins, skip = insert_bookmarks(db, [r.to_item() for r in records],
-                                                 res["account"])
-                    res["inserted"], res["skipped"] = ins, skip
             except Exception as e:   # noqa: BLE001 - one profile never aborts the others
                 res["error"] = _err(e)
+        results.append(res)
+
+    out = {"preview": preview, "mode": mode, "table_url": url_for("table.index")}
+    if preview:
+        out["current_bookmarks"] = get_db().execute("SELECT COUNT(*) FROM bookmarks").fetchone()[0]
+    elif mode == "replace":
+        bad = [r for r in results if r["error"]]
+        if bad:
+            return jsonify({"error": "有設定檔讀取失敗，為了安全沒有做任何變更："
+                                     + "；".join(f"{r['name']}：{r['error']}" for r in bad),
+                            "results": _public(results)}), 400
+        db = get_db()
+        names = "、".join(r["name"] for r in results)
+        try:
+            with history.batch(db, "import", f"用瀏覽器設定檔取代全部資料：{names}",
+                               note="還原整批即可回到取代前的書籤與標籤") as bid:
+                out["deleted"] = history.delete_all_bookmarks(db)
+                for res in results:
+                    _import_one(db, res, log_new=True)
+            db.commit()
+        except Exception as e:   # noqa: BLE001
+            db.rollback()
+            return jsonify({"error": f"取代失敗，沒有做任何變更：{_err(e)}"}), 500
+        out["batch_id"] = bid
+    else:
+        db = get_db()
+        for res in results:
+            if res["error"] is None:
+                try:
+                    _import_one(db, res)
+                    db.commit()
+                except Exception as e:   # noqa: BLE001
+                    db.rollback()
+                    res["error"] = _err(e)
+    totals = {k: 0 for k in COUNT_KEYS + ("skipped",)}
+    for res in results:
         for k in totals:
             totals[k] += res[k]
-        results.append(res)
-    return jsonify({"preview": preview, "results": results, "totals": totals,
-                    "table_url": url_for("table.index")})
+    out["results"] = _public(results)
+    out["totals"] = totals
+    return jsonify(out)
+
+
+def _import_one(db, res, *, log_new=False):
+    """A whole profile was read: incremental import with missing-marking."""
+    c = locations.import_items(db, res["_items"], res["account"], source_key=res["_key"],
+                               full_scan=True, log_new=log_new, commit=False)
+    res.update(c)
+    res["skipped"] = c["existing"]      # old name, kept for API compatibility
+
+
+def _public(results):
+    return [{k: v for k, v in r.items() if not k.startswith("_")} for r in results]
 
 
 @bp.post("/import/clear")

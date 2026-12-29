@@ -57,6 +57,10 @@
           "criteria": "信仰"
         },
         {
+          "name": "小工具連結",
+          "criteria": "artifacts、網路小工具、bookmarklet"
+        },
+        {
           "name": "其他",
           "criteria": "都不符合時"
         }
@@ -103,6 +107,10 @@
         {
           "name": "文獻",
           "criteria": "論文、讀書筆記、議會整理"
+        },
+        {
+          "name": "bookmarklet",
+          "criteria": "bookmarklet（javascript: 書籤小程式）"
         },
         {
           "name": "其他",

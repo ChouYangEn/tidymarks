@@ -127,7 +127,7 @@ def test_read_profile_normalizes(tmp_path):
     prof = src.profile_from_path(db.parent)
     recs = bs.read_profile(prof)
     urls = {r.url for r in recs}
-    assert "javascript:alert(1)" not in urls                 # normalize drops it
+    assert "javascript:alert(1)" in urls                     # bookmarklets are kept
     docs = by_url(recs)["https://dev.example.com/docs"]
     assert docs.folder == "Bookmarks Toolbar/Dev/Python／Flask"
     assert docs.source == "firefox" and docs.profile == "prof"

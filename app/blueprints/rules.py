@@ -5,7 +5,7 @@ from flask import Blueprint, jsonify, request
 
 from ..db import get_db
 from ..schema_store import load_schema
-from ..services import rules, tags
+from ..services import locations, rules, tags
 
 bp = Blueprint("rules", __name__)
 MAX_SAMPLES = 20
@@ -37,6 +37,7 @@ def preview(db, schema, dim_key, rule_list=None, bookmark_ids=None, rule_mode=No
     else:
         bms = db.execute("SELECT * FROM bookmarks ORDER BY id").fetchall()
         cur_tags = tags.get_tags(db)
+    bms = locations.attach_fields(db, bms)   # folder / account rules match any location
     out = {"dim_key": dim_key, "total": len(bms), "matched": 0,
            "by_rule": {r.get("id"): 0 for r in dim["rules"] if isinstance(r, dict)},
            "would_change": 0, "blocked_by_lock": 0, "cleared": 0, "samples": []}
