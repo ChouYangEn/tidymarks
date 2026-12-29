@@ -147,18 +147,23 @@ def api_table():
 
 @bp.post("/api/table/tag")
 def api_set_tag():
+    """Manual edit: {bookmark_id | bookmark_ids: [..], dim_key, value}.  Result is manual + locked."""
     data = request.get_json(silent=True) or {}
     try:
-        bid = int(data.get("bookmark_id"))
+        ids = data.get("bookmark_ids")
+        ids = [int(i) for i in ids] if ids else [int(data.get("bookmark_id"))]
     except (TypeError, ValueError):
         return jsonify({"error": "bookmark_id 無效"}), 400
+    bid = ids[0]
     dim_key = data.get("dim_key")
     schema = load_schema()
     dim = next((d for d in schema.get("dimensions", []) if d["key"] == dim_key), None)
     if dim is None:
         return jsonify({"error": f"未知的欄位 {dim_key}"}), 400
     db = get_db()
-    if not db.execute("SELECT 1 FROM bookmarks WHERE id=?", (bid,)).fetchone():
+    found = {r[0] for r in db.execute(
+        f"SELECT id FROM bookmarks WHERE id IN ({','.join('?' * len(ids))})", ids)}
+    if len(found) != len(set(ids)):
         return jsonify({"error": "書籤不存在"}), 404
     value = data.get("value")
     names = {c["name"] for c in dim["categories"]}
@@ -174,10 +179,17 @@ def api_set_tag():
             return jsonify({"error": f"不是有效的分類：{', '.join(map(str, bad))}"}), 400
         if dim.get("multi") and not isinstance(value, list):
             value = [value]
-    with history.batch(db, "manual", "手動修改", group_seconds=history.MANUAL_GROUP_SECONDS):
-        tagsvc.set_tag(db, bid, dim_key, value, source="manual", locked=True)
+    if len(ids) == 1:
+        with history.batch(db, "manual", "手動修改", group_seconds=history.MANUAL_GROUP_SECONDS) as batch_id:
+            tagsvc.set_tag(db, bid, dim_key, value, source="manual", locked=True)
+        db.commit()
+        return jsonify({"ok": True, "changed": 1, "batch_id": batch_id,
+                        "tag": tagsvc.get_tags(db, [bid]).get(bid, {}).get(dim_key)})
+    with history.batch(db, "manual", f"手動批次設定 {len(ids)} 筆（{dim_key}）") as batch_id:
+        for i in ids:
+            tagsvc.set_tag(db, i, dim_key, value, source="manual", locked=True, commit=False)
     db.commit()
-    return jsonify({"ok": True, "tag": tagsvc.get_tags(db, [bid]).get(bid, {}).get(dim_key)})
+    return jsonify({"ok": True, "changed": len(ids), "batch_id": batch_id})
 
 
 @bp.post("/api/table/delete")

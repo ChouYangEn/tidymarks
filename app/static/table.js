@@ -60,8 +60,11 @@
         body: { bookmark_id: Number(tr.dataset.id), dim_key: td.dataset.dim, value: value },
       });
       applySource(td, res.tag);
+      flashSaved(td, true);
+      setStatus("已儲存（已上鎖 🔒）");
       return res.tag;
     } catch (e) {
+      flashSaved(td, false);
       alert("儲存失敗：" + e.message);
     }
   }
@@ -86,13 +89,42 @@
   const chkAll = document.getElementById("chk-all");
   const rowChecks = () => [...document.querySelectorAll("input.row-chk")];
   const selectedIds = () => rowChecks().filter((c) => c.checked).map((c) => Number(c.value));
-  const selCount = document.getElementById("sel-count");
-  const updateCount = () => { if (selCount) selCount.textContent = String(selectedIds().length); };
+  const selCount = document.getElementById("sel-count-inline");
+  const selEmpty = document.getElementById("sel-empty");
+  const btnDelete = document.getElementById("btn-delete");
+  const updateCount = () => {
+    const n = selectedIds().length;
+    if (selCount) selCount.textContent = String(n);
+    document.querySelectorAll(".sel-empty-hint").forEach((p) => (p.hidden = n > 0));
+    document.querySelectorAll("#sel-menu .menu-item, #btn-set-apply").forEach((b) => (b.disabled = n === 0));
+    if (btnDelete) btnDelete.disabled = n === 0;
+    rowChecks().forEach((c) => c.closest("tr").classList.toggle("row-selected", c.checked));
+  };
+  updateCount();
   if (chkAll) chkAll.addEventListener("change", () => { rowChecks().forEach((c) => (c.checked = chkAll.checked)); updateCount(); });
-  rowChecks().forEach((c) => c.addEventListener("change", updateCount));
+  // Shift+click checks/unchecks the whole range since the last clicked box
+  let lastChk = null;
+  rowChecks().forEach((c) => {
+    c.addEventListener("click", (ev) => {
+      const all = rowChecks();
+      if (ev.shiftKey && lastChk && lastChk !== c) {
+        const [a, b] = [all.indexOf(lastChk), all.indexOf(c)].sort((x, y) => x - y);
+        for (let i = a; i <= b; i++) all[i].checked = c.checked;
+      }
+      lastChk = c;
+      updateCount();
+    });
+  });
+  // a small "已儲存" flash on manual edits
+  function flashSaved(td, ok) {
+    td.classList.remove("flash-ok", "flash-err");
+    void td.offsetWidth;
+    td.classList.add(ok ? "flash-ok" : "flash-err");
+  }
 
   // jobs
   const fetchPages = () => !!(document.getElementById("opt-fetch-pages") || {}).checked;
+  const STATUS_LABEL = { queued: "排隊中", pending: "排隊中", running: "執行中", done: "完成", failed: "失敗", cancelled: "已取消" };
   let running = false;
   const failHost = document.getElementById("job-failure");
   async function startJob(body, label) {
@@ -116,7 +148,7 @@
     if (failHost) failHost.textContent = "";
     try {
       const j = await pollJob(job_id, (j) => {
-        setStatus(`${label}：${j.status} ${j.done || 0}/${j.total || 0}` + (j.note ? `（${j.note}）` : ""));
+        setStatus(`${label}：${STATUS_LABEL[j.status] || j.status} ${j.done || 0}/${j.total || 0}` + (j.note ? `（${j.note}）` : ""));
         setProgress(j);
       });
       if (j.status === "done") {
@@ -127,7 +159,7 @@
         setStatus(`${label}：失敗`);
         failHost.appendChild(jobFailureBox(j, (newId, how) => watch(newId, `${label}（${how}）`)));
       } else {
-        setStatus(`${label}：${j.status}${j.error ? "（" + j.error + "）" : ""}`);
+        setStatus(`${label}：${STATUS_LABEL[j.status] || j.status}${j.error ? "（" + j.error + "）" : ""}`);
       }
     } catch (e) {
       setStatus(`${label}：失敗 ${e.message}`);
@@ -139,31 +171,56 @@
 
   document.querySelectorAll(".btn-rerun").forEach((b) =>
     b.addEventListener("click", () => {
-      if (!confirm(`對所有書籤重新執行欄位「${b.dataset.dim}」（規則 → AI）？（已鎖定的格子，例如手動標記，不會被覆寫）`)) return;
-      startJob({ dim_key: b.dataset.dim, only_missing: false }, `重新執行 ${b.dataset.dim}`);
+      if (!confirm(`把「全部」書籤的「${b.dataset.dim}」欄重新分類（先看規則，沒命中再問 AI）？\n\n不只這一頁、也不管目前的篩選。\n🔒 的格子（包含你手動改的）不會動。`)) return;
+      startJob({ dim_key: b.dataset.dim, only_missing: false }, `整欄重算 ${b.dataset.dim}`);
     }));
   document.querySelectorAll(".btn-rules").forEach((b) =>
     b.addEventListener("click", () =>
-      startJob({ dim_key: b.dataset.dim, only_missing: false, resolvers: ["rules"] }, `套用規則 ${b.dataset.dim}`)));
+      startJob({ dim_key: b.dataset.dim, only_missing: false, resolvers: ["rules"] }, `只跑規則 ${b.dataset.dim}`)));
   document.querySelectorAll(".btn-fill").forEach((b) =>
     b.addEventListener("click", () =>
-      startJob({ dim_key: b.dataset.dim, only_missing: true }, `補齊 ${b.dataset.dim}`)));
+      startJob({ dim_key: b.dataset.dim, only_missing: true }, `只填空白 ${b.dataset.dim}`)));
 
   const btnMissing = document.getElementById("btn-ai-missing");
   if (btnMissing) btnMissing.addEventListener("click", () =>
-    startJob({ dim_key: null, only_missing: true }, "AI 分類空白欄位"));
+    startJob({ dim_key: null, only_missing: true }, "填滿所有空白格"));
 
-  const btnSel = document.getElementById("btn-ai-selected");
-  if (btnSel) btnSel.addEventListener("click", () => {
+  // close dropdown menus on outside click; only one open at a time
+  const menus = [...document.querySelectorAll("details.menu")];
+  document.addEventListener("click", (ev) => menus.forEach((m) => { if (m.open && !m.contains(ev.target)) m.open = false; }));
+  menus.forEach((m) => m.addEventListener("toggle", () => { if (m.open) menus.forEach((o) => { if (o !== m) o.open = false; }); }));
+
+  // per-row AI re-run
+  document.querySelectorAll(".row-ai").forEach((b) => b.addEventListener("click", () => {
+    const id = Number(b.closest("tr").dataset.id);
+    startJob({ dim_key: null, bookmark_ids: [id], only_missing: false }, `重新分類 #${id}`);
+  }));
+
+  // bulk manual set
+  const setMenu = document.getElementById("set-menu");
+  const setDim = document.getElementById("set-dim");
+  const setVal = () => document.querySelector(`select.set-val[data-dim="${CSS.escape(setDim.value)}"]`);
+  if (setDim) setDim.addEventListener("change", () =>
+    document.querySelectorAll("select.set-val").forEach((s) => (s.hidden = s.dataset.dim !== setDim.value)));
+  const btnSet = document.getElementById("btn-set-apply");
+  if (btnSet) btnSet.addEventListener("click", async () => {
     const ids = selectedIds();
-    if (!ids.length) { alert("請先勾選書籤"); return; }
-    startJob({ dim_key: null, bookmark_ids: ids, only_missing: false }, `AI 分類 ${ids.length} 筆`);
+    if (!ids.length) return;
+    const v = setVal().value;
+    const label = v ? `「${v}」` : "空白";
+    if (!confirm(`把 ${ids.length} 筆的「${setDim.value}」改成${label}，並上鎖 🔒？`)) return;
+    try {
+      const r = await api("/api/table/tag", { method: "POST",
+        body: { bookmark_ids: ids, dim_key: setDim.value, value: v ? [v] : null } });
+      setMenu.open = false;
+      rememberToast(`手動設定 ${ids.length} 筆`, { id: r.batch_id, count: r.changed });
+      location.reload();
+    } catch (e) { alert("設定失敗：" + e.message); }
   });
 
   // selection action menu (user-directed override)
   const menu = document.getElementById("sel-menu");
   if (menu) {
-    document.addEventListener("click", (ev) => { if (menu.open && !menu.contains(ev.target)) menu.open = false; });
     menu.querySelectorAll(".menu-item").forEach((b) => b.addEventListener("click", async () => {
       const ids = selectedIds();
       if (!ids.length) { alert("請先勾選書籤"); return; }
@@ -174,15 +231,15 @@
       const base = { dim_key: dim, bookmark_ids: ids, only_missing: false, overwrite_locked: overwriteLocked };
       const act = b.dataset.action;
       if (act === "ai-lock") {
-        if (!confirm(`用 AI 重算 ${ids.length} 筆的${where}，並鎖定結果（覆蓋規則）？` +
-                     (overwriteLocked ? "\n已勾選「也覆蓋已鎖定的格子」：手動標記也會被改掉。" : "\n已鎖定的格子（例如手動標記）不會更動。"))) return;
-        startJob(Object.assign(base, { resolvers: ["ai"], lock: true }), `AI 重算並鎖定 ${ids.length} 筆`);
+        if (!confirm(`無視規則，讓 AI 重新判斷 ${ids.length} 筆的${where}，並把結果上鎖 🔒？` +
+                     (overwriteLocked ? "\n你勾了「連 🔒 的格子也一起改」：手動改過的也會被換掉。" : "\n已經 🔒 的格子（例如手動改過的）不會動。"))) return;
+        startJob(Object.assign(base, { resolvers: ["ai"], lock: true }), `AI 判斷並上鎖 ${ids.length} 筆`);
       } else if (act === "rules") {
-        startJob(Object.assign(base, { resolvers: ["rules"] }), `套用規則 ${ids.length} 筆`);
+        startJob(Object.assign(base, { resolvers: ["rules"] }), `只跑規則 ${ids.length} 筆`);
       } else if (act === "default") {
-        startJob(base, `依預設流程重算 ${ids.length} 筆`);
+        startJob(base, `重新分類 ${ids.length} 筆`);
       } else if (act === "unlock") {
-        if (!confirm(`解除 ${ids.length} 筆在${where}的鎖定，並立即套用規則？（沒有規則符合的格子維持原值）`)) return;
+        if (!confirm(`解除 ${ids.length} 筆在${where}的 🔒，並立刻跑一次規則？（規則沒命中的格子保留原值）`)) return;
         try {
           const r = await api("/api/table/lock", { method: "POST", body: { bookmark_ids: ids, dim_key: dim, locked: false } });
           setStatus(`已解除 ${r.changed} 格的鎖定，套用規則中…`);

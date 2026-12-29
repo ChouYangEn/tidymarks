@@ -2,7 +2,12 @@
 async function api(url, opts = {}) {
   const o = Object.assign({ headers: { "Content-Type": "application/json" } }, opts);
   if (o.body && typeof o.body !== "string") o.body = JSON.stringify(o.body);
-  const r = await fetch(url, o);
+  let r;
+  try {
+    r = await fetch(url, o);
+  } catch (e) {
+    throw new Error("連不到伺服器（程式是否已關閉？請確認終端機裡的伺服器還在執行）");
+  }
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(data.error || r.statusText);
   return data;

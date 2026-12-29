@@ -26,8 +26,9 @@
 {% endif %}
 
 <div class="card filter-card">
+<p class="card-hint muted small">① 找書籤：設定條件後按「套用篩選」。條件可以同時用（例如：帳號＝A 且 topic＝未標記）。篩選只影響下面顯示哪些列，不會改到資料。</p>
 <form method="get" action="/" class="filters" id="filter-form">
-  <label class="search-box">搜尋
+  <label class="search-box">關鍵字（名稱／網址／資料夾）
     <input type="search" name="q" value="{{ p.q }}" placeholder="搜尋名稱 / 網址 / 資料夾" size="28">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></label>
   <label>帳號
@@ -38,14 +39,14 @@
   <label>資料夾 <input type="text" name="folder" value="{{ p.folder }}" list="folder-list" size="24" placeholder="含子資料夾"></label>
   <datalist id="folder-list">{% for f in folders %}<option value="{{ f }}">{% endfor %}</datalist>
   {% for d in schema.dimensions %}
-  <label>{{ d.key }}
+  <label title="{{ d.question }}">{{ d.question }}
     <select name="f_{{ d.key }}">
       <option value="">全部</option>
       <option value="{{ UNTAGGED }}" {% if p.dim_filters.get(d.key) == UNTAGGED %}selected{% endif %}>(未標記)</option>
       {% for c in d.categories %}<option value="{{ c.name }}" {% if p.dim_filters.get(d.key) == c.name %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
     </select></label>
   {% endfor %}
-  <label>來源
+  <label title="標籤是誰填的：規則、AI、手動…">標籤由誰填的
     <select name="f_source">
       <option value="">全部</option>
       {% for k, label in SOURCE_FILTERS.items() %}<option value="{{ k }}" {% if p.source == k %}selected{% endif %}>{{ label }}</option>{% endfor %}
@@ -54,37 +55,76 @@
     <select name="page_size">{% for s in page_sizes %}<option value="{{ s }}" {% if s == p.page_size %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></label>
   <input type="hidden" name="sort" value="{{ p.sort }}"><input type="hidden" name="dir" value="{{ p.dir }}">
   <div class="filter-actions">
-    <button type="submit" class="btn-primary">篩選</button>
+    <button type="submit" class="btn-primary">套用篩選</button>
     <a href="/" class="btn btn-ghost">清除篩選</a>
   </div>
 </form>
 </div>
 
 <div class="toolbar">
-  <button type="button" id="btn-ai-missing" class="btn-primary"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></svg>AI 分類全部空白欄位</button>
-  <button type="button" id="btn-ai-selected">對勾選列執行 AI</button>
+  <span class="tb-step muted small">② 自動分類：</span>
+  <span class="tb-group-label">全部書籤</span>
+  <button type="button" id="btn-ai-missing" class="btn-primary" title="把所有書籤裡還沒有值的格子填上（先看規則，沒命中再問 AI）。已經有值的格子不動。"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></svg>自動填滿所有空白格</button>
+  <span class="sep"></span>
+  <span class="tb-group-label">已勾選 <b id="sel-count-inline">0</b> 筆</span>
   <details class="menu" id="sel-menu">
-    <summary class="btn">勾選列動作 <span id="sel-count" class="badge">0</span> ▾</summary>
+    <summary class="btn">重新分類… ▾</summary>
     <div class="menu-panel">
-      <div class="menu-head muted small">對勾選的書籤，在下列欄位：</div>
-      <label class="field">欄位
-        <select id="sel-dim">
-          <option value="">全部欄位</option>
-          {% for d in schema.dimensions %}<option value="{{ d.key }}">{{ d.key }} — {{ d.question }}</option>{% endfor %}
-        </select></label>
-      <button type="button" class="menu-item" data-action="ai-lock"><b>用 AI 重算並鎖定（覆蓋規則）</b><span class="muted small">結果標為 AI＋🔒，之後套用規則也不會改回</span></button>
-      <button type="button" class="menu-item" data-action="rules"><b>只套用規則</b><span class="muted small">不呼叫 AI；規則不再符合的「規則」格會清空</span></button>
-      <button type="button" class="menu-item" data-action="default"><b>依預設流程重算</b><span class="muted small">規則 → AI → 預設值</span></button>
-      <button type="button" class="menu-item" data-action="unlock"><b>解除鎖定（交回規則／AI）</b><span class="muted small">解鎖後立即套用規則</span></button>
-      <label class="menu-opt"><input type="checkbox" id="opt-overwrite-locked"> 也覆蓋已鎖定的格子</label>
+      <p class="menu-empty muted small sel-empty-hint" id="sel-empty">請先勾選左側方框，選出要處理的書籤。</p>
+      <div class="menu-step"><span class="step-no">1</span>要處理哪一欄？</div>
+      <select id="sel-dim" aria-label="要處理的欄位">
+        <option value="">全部欄位</option>
+        {% for d in schema.dimensions %}<option value="{{ d.key }}">{{ d.question }}（{{ d.key }}）</option>{% endfor %}
+      </select>
+      <div class="menu-step"><span class="step-no">2</span>手動改過或上鎖 🔒 的格子要不要也改？</div>
+      <label class="menu-opt"><input type="checkbox" id="opt-overwrite-locked"> 要，連 🔒 的格子也一起改</label>
+      <div class="menu-step"><span class="step-no">3</span>選擇做法</div>
+      <button type="button" class="menu-item" data-action="default"><b>重新分類（一般做法）</b><span class="muted small">先看規則；規則沒命中才問 AI；都沒答案就用預設值</span></button>
+      <button type="button" class="menu-item" data-action="ai-lock"><b>無視規則，直接問 AI 並上鎖 🔒</b><span class="muted small">規則判錯時用。結果會上鎖，之後跑規則也不會被改回去</span></button>
+      <button type="button" class="menu-item" data-action="rules"><b>只跑規則（不問 AI，馬上完成）</b><span class="muted small">改完規則後用。原本由規則決定、現在規則不符合的格子會變空白</span></button>
+      <button type="button" class="menu-item" data-action="unlock"><b>解除 🔒，交回自動判斷</b><span class="muted small">移除鎖定後立刻跑一次規則；規則沒命中的格子保留原值</span></button>
     </div>
   </details>
-  <label><input type="checkbox" id="opt-fetch-pages"> 抓取網頁標題/描述 (較慢)</label>
+  <details class="menu" id="set-menu">
+    <summary class="btn">手動設定… ▾</summary>
+    <div class="menu-panel">
+      <p class="menu-empty muted small sel-empty-hint">請先勾選左側方框，選出要處理的書籤。</p>
+      <div class="menu-step"><span class="step-no">1</span>哪一欄？</div>
+      <select id="set-dim" aria-label="要設定的欄位">
+        {% for d in schema.dimensions %}<option value="{{ d.key }}">{{ d.question }}（{{ d.key }}）</option>{% endfor %}
+      </select>
+      <div class="menu-step"><span class="step-no">2</span>改成什麼？</div>
+      {% for d in schema.dimensions %}
+      <select class="set-val" data-dim="{{ d.key }}" aria-label="{{ d.key }} 的新值" {% if not loop.first %}hidden{% endif %}>
+        {% for c in d.categories %}<option value="{{ c.name }}">{{ c.name }}</option>{% endfor %}
+        <option value="">（清空）</option>
+      </select>
+      {% endfor %}
+      <p class="muted small">勾選的每一筆都會改成這個值，並上鎖 🔒。{% if schema.dimensions | selectattr('multi') | list %}多選欄位會整格取代。{% endif %}</p>
+      <button type="button" id="btn-set-apply" class="btn-primary menu-apply">套用到勾選的書籤</button>
+    </div>
+  </details>
+  <button type="button" id="btn-delete" class="danger">刪除</button>
+  <span class="sep"></span>
+  <label title="問 AI 之前先連到每個網址抓標題與描述，分類較準，但慢很多"><input type="checkbox" id="opt-fetch-pages"> 問 AI 時先讀網頁內容（較準、較慢）</label>
   <span class="job-box"><progress id="job-progress" max="1" value="0" hidden></progress><span id="job-status" class="muted"></span></span>
-  <span class="spacer"></span>
-  <button type="button" id="btn-delete" class="danger">刪除勾選書籤</button>
 </div>
 <div id="job-failure"></div>
+
+<details class="card table-help">
+  <summary>這個表格怎麼用？</summary>
+  <ul>
+    <li><b>一次改很多筆：</b>勾選（按住 Shift 可連續勾一整段）→「手動設定…」→ 選欄位和值 → 套用。</li>
+    <li><b>只讓 AI 重算某一筆：</b>點該列編號旁的「AI」。</li>
+    <li><b>改一格：</b>直接點標籤欄的下拉選單。你手動改的格子會自動上鎖 🔒，之後任何自動分類都不會蓋掉它。</li>
+    <li><b>顏色代表誰填的：</b><span class="badge badge-rule">規則</span> 你在「標籤定義」寫的規則、<span class="badge badge-ai">AI</span> AI 判斷、<span class="badge badge-manual">手動</span> 你自己選的。滑鼠停在格子上可看細節與信心值。</li>
+    <li><b>🔒 / 🔓：</b>格子右側的小鎖可以點。上鎖的格子在自動分類時會被跳過。</li>
+    <li><b>自動分類的順序：</b>規則 → AI → 預設值。規則命中就不會問 AI。</li>
+    <li><b>欄位標題的按鈕</b>作用於<b>全部 {{ grand_total }} 筆書籤</b>（不只這一頁，也不管篩選）：「只填空白」只處理沒有值的格子；「整欄重算」把沒上鎖的格子全部重新分類。</li>
+    <li><b>只想處理幾筆：</b>勾選左側方框 → 「重新分類…」。</li>
+    <li>每次自動分類完都會出現「查看這次的變更 / 還原」，改錯了可以還原。</li>
+  </ul>
+</details>
 
 {% macro pager() %}
 <div class="pager">
@@ -96,7 +136,7 @@
 
 <div class="table-meta">
   <p class="muted">共 <b>{{ total }}</b> 筆{% if total != grand_total %}（全部 {{ grand_total }} 筆）{% endif %}，第 {{ p.page }} / {{ pages }} 頁。</p>
-  <span class="legend"><span class="badge badge-rule">規則</span><span class="badge badge-ai">AI 標記</span><span class="badge badge-manual">手動標記</span><span class="badge">🔒 已鎖定</span>滑鼠停留可看來源、規則與信心值</span>
+  <span class="legend">誰填的：<span class="badge badge-rule">規則</span><span class="badge badge-ai">AI</span><span class="badge badge-manual">手動</span><span class="badge">🔒 自動分類不會改</span></span>
   {{ pager() }}
 </div>
 
@@ -115,9 +155,9 @@
       <div class="dim-q">{{ d.question }}</div>
       <div class="muted small">{{ d.key }}{% if d.multi %} (多選){% endif %}</div>
       <div class="dim-actions">
-        <button type="button" class="btn-rerun small" data-dim="{{ d.key }}" title="對所有書籤重新執行此欄位（規則 → AI；不覆寫已鎖定的格子）">重新執行此欄</button>
-        {% if d.rules %}<button type="button" class="btn-rules small" data-dim="{{ d.key }}" title="只套用此欄位的規則（不呼叫 AI，立即完成）">套用規則</button>{% endif %}
-        <button type="button" class="btn-fill small" data-dim="{{ d.key }}">補齊空白</button>
+        <button type="button" class="btn-fill small" data-dim="{{ d.key }}" title="全部 {{ grand_total }} 筆書籤中，這一欄還沒有值的格子：先看規則，沒命中再問 AI。已有值的不動。">只填空白</button>
+        <button type="button" class="btn-rerun small" data-dim="{{ d.key }}" title="全部 {{ grand_total }} 筆書籤的這一欄重新分類（規則 → AI）。🔒 的格子（包含你手動改的）不會動。">整欄重算</button>
+        {% if d.rules %}<button type="button" class="btn-rules small" data-dim="{{ d.key }}" title="全部書籤的這一欄只跑規則，不問 AI，馬上完成。🔒 的格子不會動。">只跑規則</button>{% endif %}
       </div>
     </th>
     {% endfor %}
@@ -126,7 +166,7 @@
   {% for r in rows %}
   <tr data-id="{{ r.id }}">
     <td><input type="checkbox" class="row-chk" value="{{ r.id }}"></td>
-    <td class="id-cell">{{ r.id }}<a class="hist-link" href="/history?bookmark={{ r.id }}" title="這筆書籤的變更紀錄">歷史</a></td>
+    <td class="id-cell">{{ r.id }}<a class="hist-link" href="/history?bookmark={{ r.id }}" title="這筆書籤的變更紀錄">歷史</a><button type="button" class="row-ai hist-link" title="這一筆的所有欄位重新分類（規則 → AI）；🔒 的格子不動">AI</button></td>
     <td class="title-cell" title="{{ r.title or r.url }}"><a href="{{ r.url }}" target="_blank" rel="noopener noreferrer">{{ r.title or r.url }}</a></td>
     <td class="url-cell" title="{{ r.url }}">{{ r.url }}</td>
     <td class="folder-cell" title="{{ r.folder or '' }}">{{ r.folder or '' }}</td>

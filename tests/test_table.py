@@ -27,7 +27,7 @@ def test_empty_page(client):
 def test_index_renders_columns(loaded):
     html = loaded.get("/").get_data(as_text=True)
     for label in ["名稱", "網址", "資料夾", "帳號", "加入時間", "這個書籤的主題領域是什麼？",
-                  "重新執行此欄", "補齊空白", "AI 分類全部空白欄位", "對勾選列執行 AI", "table.js"]:
+                  "整欄重算", "只填空白", "自動填滿所有空白格", "重新分類…", "這個表格怎麼用？", "table.js"]:
         assert label in html
     assert "Python 3 Docs" in html and "程式開發" in html
 
@@ -116,3 +116,19 @@ def test_delete(loaded):
     assert r.get_json()["deleted"] == 2
     assert loaded.get("/api/table").get_json()["total"] == 8
     assert loaded.post("/api/table/delete", json={"ids": ["x"]}).status_code == 400
+
+
+def test_bulk_manual_set(loaded):
+    ids = list(ids_by_url(loaded).values())[:3]
+    r = loaded.post("/api/table/tag", json={"bookmark_ids": ids, "dim_key": "topic", "value": ["程式開發"]})
+    assert r.status_code == 200 and r.get_json()["changed"] == 3 and r.get_json()["batch_id"]
+    rows = {x["id"]: x for x in loaded.get("/api/table?page_size=1000").get_json()["rows"]}
+    for i in ids:
+        t = rows[i]["tags"]["topic"]
+        assert t["value"] == "程式開發" and t["source"] == "manual" and t["locked"]
+    assert loaded.post("/api/table/tag", json={"bookmark_ids": ids + [99999], "dim_key": "topic",
+                                               "value": "程式開發"}).status_code == 404
+    assert loaded.post("/api/table/tag", json={"bookmark_ids": ids, "dim_key": "topic",
+                                               "value": "不存在"}).status_code == 400
+    html = loaded.get("/").get_data(as_text=True)
+    assert "手動設定…" in html and "row-ai" in html
