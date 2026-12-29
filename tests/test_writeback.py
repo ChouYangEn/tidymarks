@@ -474,3 +474,164 @@ def test_reimport_create_new_records_location(app):
     assert {(x["source_key"], x["folder"]) for x in locs} == {
         (locations.upload_key("acc1", "x.csv"), "A/B"), (locations.upload_key("acc2", "x.csv"), "C")}
     conn.close()
+
+
+# ------------------------------------------------------------------ wizard: sync detection
+from app.services import writeback_guide as guide  # noqa: E402
+
+
+def _prefs(d, prefs):
+    (d / "Preferences").write_text(json.dumps(prefs), encoding="utf-8")
+
+
+def _local_state(d, info):
+    (d.parent / "Local State").write_text(json.dumps({"profile": {"info_cache": {d.name: info}}}),
+                                          encoding="utf-8")
+
+
+def test_sync_state_account_storage(tmp_path):
+    env, d = make_chrome(tmp_path, account=chrome_doc())
+    _prefs(d, {})
+    st = guide.chromium_sync_state(d)
+    assert (st["state"], st["kind"], st["label"]) == ("on", "account", "已開啟同步")
+
+
+def test_sync_state_full_sync_from_metadata_or_consent(tmp_path):
+    env, d = make_chrome(tmp_path, chrome_doc(sync=True))
+    assert guide.chromium_sync_state(d)["kind"] == "full"
+    (d / "Bookmarks").write_text(json.dumps(chrome_doc()), encoding="utf-8")
+    _prefs(d, {"google": {"services": {"consented_to_sync": True}},
+               "sync": {"keep_everything_synced": True, "bookmarks": True}})
+    _local_state(d, {"user_name": "me@example.com", "is_consented_primary_account": True})
+    st = guide.chromium_sync_state(d)
+    assert (st["state"], st["kind"], st["account"]) == ("on", "full", "me@example.com")
+    # favourites / bookmarks toggle switched off (Edge: 設定 → 設定檔 → 同步 → 我的最愛)
+    _prefs(d, {"google": {"services": {"consented_to_sync": True}},
+               "sync": {"keep_everything_synced": False, "bookmarks": False}})
+    assert guide.chromium_sync_state(d)["state"] == "off"
+
+
+def test_sync_state_off_and_unknown(tmp_path):
+    env, d = make_chrome(tmp_path)
+    _prefs(d, {"sync": {"bookmarks": True}})          # Edge default prefs, nobody signed in
+    _local_state(d, {"user_name": "", "gaia_id": "", "is_consented_primary_account": False})
+    assert guide.chromium_sync_state(d)["state"] == "off"
+    (d / "Preferences").unlink()
+    st = guide.chromium_sync_state(d)
+    assert st["state"] == "unknown" and st["label"] == "不確定有沒有同步"
+
+
+def test_sync_state_firefox(tmp_path):
+    d = tmp_path / "ff"
+    d.mkdir()
+    assert guide.gecko_sync_state(d)["state"] == "unknown"
+    (d / "prefs.js").write_text('user_pref("browser.x", 1);\n', encoding="utf-8")
+    assert guide.gecko_sync_state(d)["state"] == "off"
+    (d / "prefs.js").write_text('user_pref("services.sync.username", "a@b.c");\n', encoding="utf-8")
+    assert guide.gecko_sync_state(d)["state"] == "on"
+    (d / "prefs.js").write_text('user_pref("services.sync.username", "a@b.c");\n'
+                                'user_pref("services.sync.engine.bookmarks", false);\n', encoding="utf-8")
+    assert guide.gecko_sync_state(d)["state"] == "off"
+
+
+def test_friendly_name(tmp_path):
+    env, d = make_chrome(tmp_path)
+    _local_state(d, {"name": "工作用", "user_name": "me@example.com"})
+    prof = bsrc.find_profile("chrome:Default", env)
+    assert guide.friendly_name(prof) == "Chrome — 工作用（me@example.com）"
+
+
+# ------------------------------------------------------------------ wizard: add-only mode
+def test_add_only_never_moves_or_deletes(tmp_path, closed):
+    acc = {"roots": {"bookmark_bar": folder(101, "Bookmarks bar", [url(102, "Acc", "https://acc.example/")]),
+                     "other": folder(103, "Other bookmarks", []),
+                     "synced": folder(104, "Mobile bookmarks", [])}, "version": 1}
+    env, d = make_chrome(tmp_path, chrome_doc(sync=True), account=acc)
+    prof = bsrc.find_profile("chrome:Default", env)
+    st = wb.strategy_for(prof)
+    tree = tree_from([("Python moved", "https://python.org/", "Bookmarks bar/Elsewhere"),
+                      ("In account", "https://acc.example/", "Bookmarks bar"),
+                      ("Brand new", "https://new.example/", "Other bookmarks/Later")])
+    pre = st.preview(prof, tree, "add", {"store": "account", "mode": "add"})
+    s = pre["stats"]
+    assert (s.get("add"), s.get("move", 0), s.get("remove", 0), s.get("retitle", 0)) == (1, 0, 0, 0)
+    assert s["already"] == 2 and pre["store"] == "local"
+    st.apply(prof, tree, "add", {"store": "account", "mode": "add"}, tmp_path / "bk")
+    doc = load(d / "Bookmarks")
+    assert_valid(doc)
+    before, _ = flat(chrome_doc())
+    after, _ = flat(doc)
+    assert set(before) <= set(after)                                  # nothing moved / renamed / removed
+    assert set(after) - set(before) == {("other", "Later", "https://new.example/", "Brand new")}
+    assert load(d / "AccountBookmarks") == acc                        # account store untouched
+
+
+def test_add_mode_api_and_file(client, chrome_app):
+    body = {"profile": "chrome:Default", "mode": "add"}
+    pre = client.post("/api/export/browser/preview", json=body).get_json()
+    assert pre["mode"] == "add" and pre["stats"].get("add", 0) == 0 and pre["stats"]["already"] == 2
+    assert pre["friendly"].startswith("Chrome")
+    r = client.post("/api/export/browser/file", json=dict(body, only_new=False))
+    assert b"python.org" not in r.data        # add mode always leaves out what the browser has
+
+
+# ------------------------------------------------------------------ wizard: checklist
+def test_targets_have_friendly_sync_and_running(client, chrome_app):
+    t = client.get("/api/export/browser/targets").get_json()["profiles"]
+    chrome = next(p for p in t if p["key"] == "chrome:Default")
+    assert chrome["friendly"].startswith("Chrome — ") and chrome["running"] is False
+    assert chrome["sync"]["state"] in ("on", "off", "unknown")
+
+
+def test_check_endpoint_rechecks_browser_running(client, chrome_app, monkeypatch):
+    monkeypatch.setattr(wb, "is_browser_running", lambda sid: True)
+    r = client.post("/api/export/browser/check", json={"profile": "chrome:Default", "mode": "add"})
+    data = r.get_json()
+    assert r.status_code == 200 and not data["ready"]
+    assert [i["id"] for i in data["items"]] == ["close"] and data["items"][0]["ok"] is False
+    assert "完全關掉" in data["items"][0]["title"]
+    monkeypatch.setattr(wb, "is_browser_running", lambda sid: False)
+    data = client.post("/api/export/browser/check", json={"profile": "chrome:Default", "mode": "add"}).get_json()
+    assert data["ready"] and data["items"][0]["ok"] is True
+    r = client.post("/api/export/browser/check", json={"profile": "chrome:Nope"})
+    assert r.status_code == 404
+
+
+def test_checklist_sync_items_by_state(tmp_path):
+    env, d = make_chrome(tmp_path, chrome_doc(sync=True))
+    prof = bsrc.find_profile("chrome:Default", env)
+    c = guide.checklist(prof, "replace", running=False)
+    ids = [i["id"] for i in c["items"]]
+    assert ids == ["sync_off", "cloud_clear", "close"]
+    assert c["items"][0]["ok"] is False and "舊書籤再放回來" in c["items"][0]["why"]
+    assert any(guide.CHROME_CLEAR_URL in h for h in c["items"][1]["how"])
+    assert c["alternative"] is None and not c["ready"]
+    assert any("同步打開" in x for x in c["after"])
+    c = guide.checklist(prof, "merge", running=False)
+    assert c["alternative"]["mode"] == "add"
+    c = guide.checklist(prof, "add", running=False)
+    assert [i["id"] for i in c["items"]] == ["close"] and c["ready"]
+    # sync turned off -> the re-check passes
+    (d / "Bookmarks").write_text(json.dumps(chrome_doc()), encoding="utf-8")
+    _prefs(d, {})
+    c = guide.checklist(prof, "replace", running=False)
+    assert c["sync"]["state"] == "off" and [i["id"] for i in c["items"]] == ["close"]
+
+
+def test_checklist_account_storage_needs_no_sync_steps(tmp_path):
+    env, d = make_chrome(tmp_path, account=chrome_doc())
+    prof = bsrc.find_profile("chrome:Default", env)
+    c = guide.checklist(prof, "replace", running=False)
+    assert [i["id"] for i in c["items"]] == ["close"] and c["notes"]
+
+
+def test_edge_checklist_uses_edge_steps(tmp_path):
+    env = Env(platform="win32", home=tmp_path / "home", appdata=tmp_path / "Roaming",
+              localappdata=tmp_path / "Local")
+    d = tmp_path / "Local" / "Microsoft" / "Edge" / "User Data" / "Default"
+    d.mkdir(parents=True)
+    (d / "Bookmarks").write_text(json.dumps(chrome_doc(sync=True)), encoding="utf-8")
+    prof = bsrc.find_profile("edge:Default", env)
+    c = guide.checklist(prof, "replace", running=False)
+    assert "Microsoft" in c["items"][0]["why"]
+    assert any("重設同步" in h for h in c["items"][1]["how"])

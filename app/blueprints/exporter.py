@@ -20,6 +20,7 @@ from ..services import clustering, history
 from ..services import bookmark_sources as bsrc
 from ..services import browser_writeback as wb
 from ..services import export_io as xio
+from ..services import writeback_guide as guide
 from .table import EMPTY_ACCOUNT, UNTAGGED, parse_params
 
 bp = Blueprint("exporter", __name__)
@@ -465,6 +466,7 @@ def _wb_preview_payload(p, profile, strategy, tree, n):
     res = strategy.preview(profile, tree, p["mode"], p)
     tok_params = {k: v for k, v in p.items() if k != "extra"}
     res.update({"profile": profile.to_json(), "selected": n, "mode": p["mode"],
+                "friendly": guide.friendly_name(profile), "sync": guide.sync_state(profile),
                 "steps": strategy.steps(p["mode"], profile), "direct": strategy.direct,
                 "token": wb.plan_token(tok_params, strategy.signature(profile, p),
                                        res.get("stats", {}))})
@@ -475,6 +477,7 @@ def _wb_preview_payload(p, profile, strategy, tree, n):
 def api_wb_targets():
     root = _wb_backup_root()
     out = []
+    running: dict = {}
     for b in bsrc.discover_all(_wb_env(request.args.getlist("extra"))):
         for prof in b["profiles"]:
             try:
@@ -483,9 +486,15 @@ def api_wb_targets():
                 continue
             st = wb.strategy_for(profile)
             backups = [x for x in wb.list_backups(root, profile) if x.get("kind") == "writeback"]
+            if profile.source_id not in running:
+                running[profile.source_id] = wb.is_browser_running(profile.source_id)
             prof.update({"browser": b["label"], "family": b["family"], "direct": st.direct,
                          "stores": st.stores(profile) if st.direct else [],
-                         "last_backup": backups[0] if backups else None})
+                         "last_backup": backups[0] if backups else None,
+                         "friendly": guide.friendly_name(profile),
+                         "browser_short": guide.short_label(profile.source_id),
+                         "sync": guide.sync_state(profile),
+                         "running": running[profile.source_id]})
             out.append(prof)
     return jsonify({"profiles": out})
 
@@ -497,6 +506,21 @@ def api_wb_preview():
         return jsonify(_wb_preview_payload(p, profile, strategy, tree, n))
     except wb.WritebackError as e:
         return _wb_error(e)
+
+
+@bp.post("/api/export/browser/check")
+def api_wb_check():
+    """The wizard's 準備 checklist for {profile, mode}; called again by 「幫我檢查」."""
+    data = request.get_json(silent=True) or {}
+    try:
+        profile = bsrc.find_profile(str(data.get("profile") or ""), _wb_env(data.get("extra") or []))
+    except KeyError as e:
+        return _wb_error(e.args[0] if e.args else "找不到設定檔", 404)
+    mode = data.get("mode") if data.get("mode") in wb.MODES else "merge"
+    res = guide.checklist(profile, mode)
+    res.update({"profile": profile.to_json(), "mode": mode,
+                "friendly": guide.friendly_name(profile)})
+    return jsonify(res)
 
 
 @bp.post("/api/export/browser/apply")

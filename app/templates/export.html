@@ -15,7 +15,7 @@
 </div>
 
 <nav class="card export-menu" aria-label="我想要…">
-  <a href="#writeback"><b>寫回瀏覽器（整理完成後）</b><span class="small muted">把整理好的書籤放回 Chrome / Edge / Firefox 的某個設定檔。</span></a>
+  <a href="#writeback"><b>寫回瀏覽器（整理完成後）</b><span class="small muted">把整理好的書籤放回你的 Chrome / Edge / Firefox，寫之前會自動備份。</span></a>
   <a href="#html-export"><b>下載書籤檔（HTML）</b><span class="small muted">任何瀏覽器都能匯入，可依標籤分資料夾。</span></a>
   <a href="#table-export"><b>匯出表格（Excel / CSV）</b><span class="small muted">在 Excel 檢查或修改標籤，改完再匯回。</span></a>
   <a href="#llm-export"><b>交給外部 AI 分類再匯回</b><span class="small muted">下載待分類清單與提示詞給 ChatGPT / Claude。</span></a>
@@ -182,70 +182,96 @@
 
 <section class="card" id="writeback">
   <h3>寫回瀏覽器（整理完成後）</h3>
-  <p class="small muted">把這裡整理好的書籤放回某個瀏覽器設定檔。本程式裡的資料不會因此刪除。Chrome / Edge / Brave / Vivaldi 會直接寫入（寫入前自動備份）；Firefox / Tor / 其他瀏覽器會產生檔案讓你匯入。</p>
-  <div id="wb-root" data-filter='{{ fargs|tojson }}' data-count="{{ count }}" data-total="{{ grand_total }}"
+  <p>把這裡整理好的書籤放回你的瀏覽器。寫之前會自動備份，不滿意可以一鍵還原；這裡的資料不會因此刪除。</p>
+  <div id="wb-root" class="wb-wizard" data-filter='{{ fargs|tojson }}' data-count="{{ count }}" data-total="{{ grand_total }}"
        data-dims='{{ wb_dims|tojson }}'>
-    <div class="row">
-      <button type="button" class="btn-primary" id="wb-scan">找出這台電腦的瀏覽器</button>
-      <span class="small muted" id="wb-scan-status" role="status"></span>
+    <ol class="wb-stepbar" id="wb-stepbar" aria-label="步驟">
+      <li data-step="1">選瀏覽器</li><li data-step="2">選書籤</li><li data-step="3">預覽</li>
+      <li data-step="4">準備</li><li data-step="5">完成</li>
+    </ol>
+
+    <div class="wb-step" data-step="1">
+      <p class="wb-q">要放回哪個瀏覽器？</p>
+      <div class="row">
+        <button type="button" class="btn-primary wb-big" id="wb-scan">找出這台電腦的瀏覽器</button>
+        <span class="small muted" id="wb-scan-status" role="status"></span>
+      </div>
+      <div id="wb-cards" class="wb-cards"></div>
     </div>
-    <div id="wb-form" class="wb-form" hidden>
-      <p class="row"><label>寫到 <select id="wb-profile" aria-label="瀏覽器設定檔"></select></label>
-        <span id="wb-kind" class="badge"></span></p>
-      <p class="small muted" id="wb-profile-note"></p>
-      <fieldset>
-        <legend>方式</legend>
-        <label><input type="radio" name="wb-mode" value="merge" checked> <b>增量</b>：只放入選到的書籤（已有的會搬到新位置），瀏覽器裡其他書籤不動</label><br>
-        <label><input type="radio" name="wb-mode" value="replace"> <b>覆蓋</b>：瀏覽器的書籤變得和這裡選到的完全一樣（其他的會被移除）</label>
-      </fieldset>
-      <fieldset>
-        <legend>哪些書籤</legend>
-        <label><input type="radio" name="wb-scope" value="all" checked> 全部（{{ grand_total }} 筆）</label><br>
-        <label><input type="radio" name="wb-scope" value="filter" {% if not fargs %}disabled{% endif %}> 上方篩選的範圍（{{ count }} 筆）</label><br>
-        <label><input type="radio" name="wb-scope" value="tags"> 依標籤：</label>
-        <select id="wb-tag-dim" aria-label="標籤欄位"></select>
-        <span id="wb-tag-values" class="wb-values"></span>
-      </fieldset>
-      <fieldset>
-        <legend>資料夾結構</legend>
-        <label><input type="radio" name="wb-layout" value="folders" checked> 原本的資料夾</label><br>
-        <label><input type="radio" name="wb-layout" value="tags"> 依標籤分資料夾：</label>
-        <select id="wb-dim1" aria-label="第 1 層"></select>
-        <select id="wb-dim2" aria-label="第 2 層"></select>
-      </fieldset>
+
+    <div class="wb-step" data-step="2" hidden>
+      <p class="wb-q">要寫回哪些書籤？</p>
+      <div class="wb-choices">
+        <label class="wb-choice"><input type="radio" name="wb-scope" value="all" checked><span class="wb-choice-body">
+          <b>全部</b><span class="small muted">（{{ grand_total }} 個）</span></span></label>
+        <label class="wb-choice"><input type="radio" name="wb-scope" value="filter" {% if not fargs %}disabled{% endif %}><span class="wb-choice-body">
+          <b>目前表格篩選的</b><span class="small muted">（{{ count }} 個{% if not fargs %}；目前沒有篩選{% endif %}）</span></span></label>
+        <label class="wb-choice"><input type="radio" name="wb-scope" value="tags"><span class="wb-choice-body">
+          <b>依標籤挑選</b>
+          <span class="wb-tag-pick"><select id="wb-tag-dim" aria-label="標籤欄位"></select>
+          <span id="wb-tag-values" class="wb-values"></span></span></span></label>
+      </div>
+      <p class="wb-q">要怎麼放進去？</p>
+      <div class="wb-choices">
+        <label class="wb-choice"><input type="radio" name="wb-mode" value="merge" checked><span class="wb-choice-body">
+          <b>只加進去，不動原本的</b>
+          <span class="small">選到的書籤放到整理好的位置（瀏覽器裡已經有的會搬過去），其他書籤原封不動。</span></span></label>
+        <label class="wb-choice"><input type="radio" name="wb-mode" value="add"><span class="wb-choice-body">
+          <b>只加新的書籤（不搬動）</b> <span class="badge badge-ok" id="wb-add-badge" hidden>開著同步也安全</span>
+          <span class="small">只把瀏覽器裡還沒有的書籤加進去，原本的一個都不會動。</span></span></label>
+        <label class="wb-choice"><input type="radio" name="wb-mode" value="replace"><span class="wb-choice-body">
+          <b>整個換成整理好的版本</b>
+          <span class="small">瀏覽器的書籤會變得跟這裡選到的完全一樣，沒選到的會從瀏覽器拿掉。</span></span></label>
+      </div>
       <details class="wb-advanced">
-        <summary class="small">進階選項</summary>
+        <summary class="small">更多選項（資料夾怎麼排）</summary>
+        <fieldset>
+          <legend>資料夾</legend>
+          <label><input type="radio" name="wb-layout" value="folders" checked> 照原本的資料夾</label><br>
+          <label><input type="radio" name="wb-layout" value="tags"> 依標籤分資料夾：</label>
+          <select id="wb-dim1" aria-label="第 1 層"></select>
+          <select id="wb-dim2" aria-label="第 2 層"></select>
+        </fieldset>
         <p><label>全部放進一個資料夾 <input type="text" id="wb-top" placeholder="留白 = 不用" size="20"></label>
           <label>放在 <select id="wb-target">
             <option value="other">其他書籤</option><option value="toolbar">書籤列</option></select></label></p>
         <p class="small muted">「依標籤」或找不到原本位置的書籤，會放在這裡。</p>
-        <p id="wb-store-row" hidden><label>寫入哪個儲存區
-          <select id="wb-store"><option value="local">本機書籤（Bookmarks）</option>
-            <option value="account">帳號書籤（AccountBookmarks，會同步）</option></select></label></p>
-        <p><label><input type="checkbox" id="wb-multi"> 多選標籤：放進每個分類（預設只放第一個）</label></p>
-        <p><label><input type="checkbox" id="wb-keep-folder"> 依標籤時，保留原資料夾作為最內層</label></p>
-        <p><label><input type="checkbox" id="wb-dedupe" checked> 增量時移除瀏覽器裡同網址的其他副本</label></p>
-        <p><label><input type="checkbox" id="wb-prune" checked> 增量時刪除被搬空的資料夾</label></p>
-        <p><label><input type="checkbox" id="wb-only-new" checked> 產生檔案（增量）時只放瀏覽器還沒有的書籤，避免重複</label></p>
+        <p><label><input type="checkbox" id="wb-multi"> 有多個標籤的書籤，每個分類都放一份（預設只放第一個）</label></p>
+        <p><label><input type="checkbox" id="wb-keep-folder"> 依標籤時，最裡面再保留原本的資料夾</label></p>
+        <p><label><input type="checkbox" id="wb-dedupe" checked> 同一個網址在瀏覽器裡有好幾份時，只留一份</label></p>
+        <p><label><input type="checkbox" id="wb-prune" checked> 搬空的資料夾順便刪掉</label></p>
       </details>
-      <div class="row">
-        <button type="button" id="wb-preview">預覽</button>
-        <button type="button" class="btn-ghost" id="wb-restore" hidden>還原上次寫回前的書籤</button>
-        <span class="small muted" id="wb-status" role="status"></span>
+      <div class="row wb-nav">
+        <button type="button" class="btn-ghost" data-go="1">← 上一步</button>
+        <button type="button" class="btn-primary wb-big" id="wb-preview">下一步：看看會變怎樣</button>
       </div>
-      <div id="wb-result" class="wb-result"></div>
     </div>
-    <details class="small wb-sync">
-      <summary>同步注意事項（Chrome / Edge 有開同步時一定要看）</summary>
-      <p>瀏覽器開著同步時，寫入後下次啟動會和雲端重新合併：雲端還有的書籤會被加回來，搬過位置的可能回到原處，只有新增的一定會留下。要讓整理結果固定：</p>
-      <ol>
-        <li>在瀏覽器關閉同步（Chrome：設定 → 你和 Google → 關閉同步；Edge：設定 → 設定檔 → 同步 → 關閉）。</li>
-        <li>清除雲端資料：Chrome 到 <code>chrome.google.com/sync</code> 按「清除資料」；Edge 到 設定 → 設定檔 → 同步 →「重設同步」。</li>
-        <li>完全關閉瀏覽器，回來這裡按「寫入」。</li>
-        <li>打開瀏覽器確認書籤無誤後，再重新開啟同步，雲端就會換成這份。</li>
-      </ol>
-      <p>只登入帳號、沒開完整同步的新版 Chrome，書籤在「帳號書籤」裡，同樣會跟雲端合併；建議寫到「本機書籤」，或照上面步驟先清除雲端資料。Firefox 用「還原」匯入 JSON 時，Firefox Sync 會直接以這份覆蓋雲端與其他裝置。</p>
-    </details>
+
+    <div class="wb-step" data-step="3" hidden>
+      <div id="wb-preview-box"></div>
+      <div class="row wb-nav">
+        <button type="button" class="btn-ghost" data-go="2">← 上一步</button>
+        <button type="button" class="btn-primary wb-big" id="wb-to-check">下一步：準備寫入</button>
+      </div>
+    </div>
+
+    <div class="wb-step" data-step="4" hidden>
+      <div id="wb-check-box"></div>
+      <div class="row wb-nav">
+        <button type="button" class="btn-ghost" data-go="3">← 上一步</button>
+        <button type="button" class="btn-primary wb-big" id="wb-apply" hidden>寫入</button>
+        <button type="button" class="btn-primary wb-big" id="wb-download" hidden>下載檔案</button>
+      </div>
+    </div>
+
+    <div class="wb-step" data-step="5" hidden>
+      <div id="wb-done-box"></div>
+      <div class="row wb-nav">
+        <button type="button" class="btn-ghost" data-go="1">從頭再來一次</button>
+      </div>
+    </div>
+
+    <p class="small" id="wb-status" role="status"></p>
   </div>
 </section>
 

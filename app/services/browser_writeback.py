@@ -22,8 +22,11 @@ Strategies
   Netscape HTML file to import.
 * anything else (DuckDuckGo ...): Netscape HTML + steps.
 
-Two modes: ``merge`` (增量: place only the selected bookmarks, leave the rest)
-and ``replace`` (覆蓋: the profile ends up exactly as our tree).
+Three modes: ``merge`` (增量: place only the selected bookmarks - moving the ones the
+browser already has - and leave the rest), ``add`` (只加新的: only bookmarks the browser
+does not have yet are added; nothing is moved, renamed or deleted, so a sync merge can
+never undo it) and ``replace`` (覆蓋: the profile ends up exactly as our tree).
+The plain-language wizard on /export is driven by services/writeback_guide.py.
 """
 from __future__ import annotations
 
@@ -47,7 +50,8 @@ from . import bookmark_sources as bsrc
 from .bookmark_sources.base import (FOLDER_SEP, FOLDER_SEP_PATCH, ROOT_MENU, ROOT_MOBILE,
                                     ROOT_OTHER, ROOT_TOOLBAR)
 
-MODES = ("merge", "replace")
+MODES = ("merge", "replace", "add")
+MODE_LABELS = {"merge": "增量", "replace": "覆蓋", "add": "只加新的"}
 LAYOUTS = ("folders", "tags")
 ROOT_KINDS = (ROOT_TOOLBAR, ROOT_MENU, ROOT_OTHER, ROOT_MOBILE)
 ROOT_LABELS = {ROOT_TOOLBAR: "書籤列", ROOT_MENU: "書籤選單", ROOT_OTHER: "其他書籤",
@@ -535,11 +539,11 @@ def _file_preview(profile, tree, mode, opts) -> dict:
     else:
         have = {u for _, _, u, _ in old_e}
         dup = sum(1 for _, _, u, _ in new_e if u in have)
-        if opts.get("only_new", True):
+        if mode == "add" or opts.get("only_new", True):
             new_e = [e for e in new_e if e[2] not in have]
         res.update(diff(old_e, old_f, old_e + new_e, old_f | new_f))
         res["stats"]["already"] = dup
-        if dup and not opts.get("only_new", True):
+        if dup and mode != "add" and not opts.get("only_new", True):
             res["warnings"].append(f"有 {dup} 筆瀏覽器裡已經有了；匯入 HTML 不會去重，會出現重複。")
     return res
 
@@ -562,10 +566,14 @@ class HtmlWriteback(WritebackStrategy):
     family = "other"
 
     def steps(self, mode, profile):
+        label = _source_label(profile.source_id) if profile else "瀏覽器"
+        out = [f"打開 {label}。"]
         if mode == "replace":
-            return ["在瀏覽器打開書籤管理，先刪除（或匯出備份後刪除）全部書籤。",
-                    "用瀏覽器的「匯入書籤」選擇下載的 HTML 檔。"]
-        return ["用瀏覽器的「匯入書籤」選擇下載的 HTML 檔（只會新增，不會刪除原本的書籤）。"]
+            out.append("打開書籤管理，把原本的書籤全部刪掉（想留一份的話，先用瀏覽器的「匯出書籤」存起來）。")
+        out += ["打開瀏覽器的選單，找到「書籤」→「匯入書籤」（有的瀏覽器叫「匯入書籤和設定」）。",
+                "選「書籤 HTML 檔案」，再選剛剛下載的檔案（通常在「下載」資料夾，檔名是 bookmarks_日期.html）。",
+                "完成。只會新增書籤，不會刪掉原本的。" if mode != "replace" else "完成。打開書籤列看看是不是整理好的樣子。"]
+        return out
 
     def preview(self, profile, tree, mode, opts):
         return _file_preview(profile, tree, mode, opts)
@@ -625,14 +633,17 @@ class GeckoWriteback(WritebackStrategy):
     family = "gecko"
 
     def steps(self, mode, profile):
+        label = "Tor Browser" if profile and profile.source_id == "tor" else "Firefox"
+        out = [f"打開 {label}。",
+               "按鍵盤 Ctrl + Shift + O（Mac 是 Cmd + Shift + O），會跳出「書籤管理」視窗。"]
         if mode == "replace":
-            return ["在 Firefox 按 Ctrl+Shift+O 打開「書籤管理」（Library）。",
-                    "「匯入及備份」→「還原」→「選擇檔案…」，選下載的 .json 檔。",
-                    "Firefox 會先刪除全部書籤再換成這份。有開 Firefox Sync 時，"
-                    "其他裝置與雲端的書籤也會被換成這份。"]
-        return ["在 Firefox 按 Ctrl+Shift+O 打開「書籤管理」（Library）。",
-                "「匯入及備份」→「從 HTML 檔案匯入書籤…」，選下載的 .html 檔。",
-                "只會新增書籤，不會刪除或移動原本的書籤。"]
+            return out + ["點視窗上方的「匯入及備份」→「還原」→「選擇檔案…」。",
+                          "選剛剛下載的檔案（通常在「下載」資料夾，檔名是 bookmarks-日期.json），按「開啟」。",
+                          "跳出確認視窗時按「確定」。書籤會整個換成整理好的版本；"
+                          "有開 Firefox 同步的話，其他裝置也會一起換掉。"]
+        return out + ["點視窗上方的「匯入及備份」→「從 HTML 檔案匯入書籤…」。",
+                      "選剛剛下載的檔案（通常在「下載」資料夾，檔名是 bookmarks_日期.html），按「開啟」。",
+                      "完成。只會加入新書籤，原本的書籤一個都不會動。"]
 
     def preview(self, profile, tree, mode, opts):
         res = _file_preview(profile, tree, mode, opts)
@@ -920,6 +931,8 @@ class ChromiumWriteback(WritebackStrategy):
         return ["local"] + (["account"] if (d / CHROMIUM_FILES["account"][0]).is_file() else [])
 
     def pick_store(self, profile, opts) -> str:
+        if opts.get("mode") == "add":
+            return "local"      # account-store writes are discarded by Chrome (docs/EXPORT.md)
         want = opts.get("store") or "local"
         return want if want in self.stores(profile) else "local"
 
@@ -942,12 +955,12 @@ class ChromiumWriteback(WritebackStrategy):
         return "|".join(sig)
 
     def steps(self, mode, profile):
-        return ["完全關閉這個瀏覽器（所有視窗，包含背景執行）。",
-                "按「寫入」：會先備份原本的書籤檔，再寫入。",
-                "打開瀏覽器確認；不滿意可按「還原上次寫回前的書籤」。"]
+        return ["把瀏覽器完全關掉（所有視窗，包括右下角工具列的圖示）。",
+                "按「寫入」：會先自動備份原本的書籤，再寫入。",
+                "重新打開瀏覽器看看；不滿意可以按「還原成寫回前的樣子」。"]
 
     def _plan(self, profile, tree, mode, opts):
-        store = self.pick_store(profile, opts)
+        store = "local" if mode == "add" else self.pick_store(profile, opts)
         d = self.profile_dir(profile)
         clear, enc = CHROMIUM_FILES[store]
         path = d / clear
@@ -965,6 +978,17 @@ class ChromiumWriteback(WritebackStrategy):
                 max_id = max(max_id, _max_id(_load_json(other)))
             except (OSError, ValueError):
                 pass
+        if mode == "add":
+            # only urls neither store has yet; nothing existing is moved / renamed / removed
+            have = {u for _, _, u, _ in chromium_doc_flat(old)[0]}
+            if other.is_file():
+                try:
+                    have |= {u for _, _, u, _ in chromium_doc_flat(_load_json(other))[0]}
+                except (OSError, ValueError):
+                    pass
+            tree = filter_new_only(tree, have)
+            opts = dict(opts, dedupe=False, prune_empty=False)
+            mode = "merge"
         b = _Builder(old, mode, max_id + 1, opts)
         urls = set()
         for kind, path_, ln in iter_desired(tree):
@@ -980,12 +1004,24 @@ class ChromiumWriteback(WritebackStrategy):
         res = {"direct": True, "store": store, "stores": self.stores(profile),
                "file": str(path), "warnings": []}
         res.update(diff(oe, of, ne, nf))
+        if mode == "add":
+            res["stats"]["already"] = count_links(tree) - res["stats"].get("add", 0)
+        acc = self.profile_dir(profile) / CHROMIUM_FILES["account"][0]
+        if store == "local" and acc.is_file():
+            try:
+                res["account_untouched"] = len(chromium_doc_flat(_load_json(acc))[0])
+            except (OSError, ValueError):
+                pass
         res["synced"] = bool(old and old.get("sync_metadata")) or store == "account"
         if res["synced"]:
             res["warnings"].append(
                 ("帳號書籤" if store == "account" else "這個設定檔的書籤") +
                 "會跟 Google / Microsoft 帳號同步。寫入後瀏覽器會重新和雲端合併：雲端還有的書籤會被加回來、"
-                "搬過位置的可能回到原處，只有新增的一定留下。要讓整理結果固定，請照「同步注意事項」操作。")
+                "搬過位置的可能回到原處，只有新增的一定留下。要讓整理結果固定，請照「準備」步驟先暫停同步，或改用「只加新的書籤」。")
+        if store == "account":
+            res["warnings"].append(
+                "注意：Chrome 啟動時若帳號書籤（AccountBookmarks）的同步資料對不上，會整份丟掉再從雲端重新下載，"
+                "寫進帳號書籤的內容很可能留不住。建議寫到本機書籤。")
         if store == "local" and "account" in res["stores"]:
             res["warnings"].append(
                 "這個設定檔的書籤主要存在「帳號書籤」（AccountBookmarks）。寫到「本機書籤」會在瀏覽器裡另外出現一份"
@@ -1006,7 +1042,7 @@ class ChromiumWriteback(WritebackStrategy):
         store, path, old, new, encrypted = self._plan(profile, tree, mode, opts)
         files = self.managed_files(profile, store)
         backup = make_backup(backup_root, profile, files, kind="writeback", store=store,
-                             note=f"寫回前（{'覆蓋' if mode == 'replace' else '增量'}）",
+                             note=f"寫回前（{MODE_LABELS.get(mode, mode)}）",
                              profile_dir=self.profile_dir(profile))
         try:
             _atomic_write(path, json.dumps(new, ensure_ascii=False, indent=3))
@@ -1060,7 +1096,7 @@ def plan_token(params: dict, signature: str, stats: dict) -> str:
 
 def files_for(strategy, profile, tree, mode, opts) -> list[dict]:
     """Downloadable files; merge + only_new drops urls the browser already has."""
-    if mode == "merge" and opts.get("only_new", True):
+    if mode == "add" or (mode == "merge" and opts.get("only_new", True)):
         old_e, _f, err = _read_current(profile)
         if not err:
             tree = filter_new_only(tree, {u for _, _, u, _ in old_e})
