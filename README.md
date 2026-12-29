@@ -29,7 +29,7 @@ python run.py               # http://127.0.0.1:5000
 ## 頁面
 | 頁面 | 功能 |
 |---|---|
-| **匯入** `/import` | 上傳 Chrome「匯出書籤」HTML 或 Chrome 設定檔的 `Bookmarks` JSON（可多檔），填入帳號標籤。試用：`data/sample_bookmarks.html` |
+| **匯入** `/import` | 「掃描本機瀏覽器」直接讀取 Chrome / Edge / Brave / Vivaldi / Firefox / Tor / DuckDuckGo 的書籤（勾選設定檔、先預覽，每個設定檔自動當一個帳號），可手動指定路徑（可攜版 Tor）；或上傳任何瀏覽器「匯出書籤」的 HTML、Chromium `Bookmarks` JSON、Firefox 備份 JSON（可多檔）。各瀏覽器以 strategy pattern 轉成統一格式，新增瀏覽器見 [docs/IMPORT.md](docs/IMPORT.md)。試用：`data/sample_bookmarks.html` |
 | **表格** `/` | 固定欄：名稱、網址、資料夾、帳號、加入時間；其後每一欄來自標籤定義。下拉手動修改（綠＝手動，藍＝AI，橘＝規則；🔒＝已鎖定，手動修改一定鎖定）、篩選（含來源）、排序、分頁；每欄「只填空白」「整欄重算」「只跑規則」（作用於全部書籤）；勾選列後「重新分類…」可選一般重算、無視規則改問 AI 並上鎖、只跑規則、解除 🔒；頁面上有「這個表格怎麼用？」說明 |
 | **變更紀錄** `/history` | 每次手動修改、AI 工作、套用規則、定義遷移、回匯、刪除都分批記錄；展開看每格原本 → 改成，勾選要的項目還原（之後又改過的格子視為衝突，預設略過）。見 [docs/HISTORY.md](docs/HISTORY.md) |
 | **LLM 設定** `/settings` | 來源清單（主要＋備援順序）、本機 LM Studio／Ollama、LLMOP 設定檔／閘道、模型清單與 Q6/Q8 切換、逾時與 max_tokens、五步連線測試、各來源呼叫統計 |

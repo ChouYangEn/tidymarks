@@ -4,11 +4,54 @@
 <div class="page-head">
   <div>
     <h2>匯入書籤</h2>
-    <p class="muted">支援 Chrome / Google「匯出書籤」產生的 HTML（Netscape 格式），或 Chrome 設定檔中的 <code>Bookmarks</code> JSON 檔。同一帳號下重複的網址會自動略過。</p>
+    <p class="muted">直接讀取這台電腦上的 Chrome、Edge、Firefox、Tor、DuckDuckGo 等瀏覽器書籤，或上傳任何瀏覽器「匯出書籤」產生的 HTML、Chromium <code>Bookmarks</code> JSON、Firefox 備份 JSON。同一帳號下重複的網址會自動略過。</p>
   </div>
 </div>
 
 <div class="grid-2" style="grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);">
+  <div>
+  <section class="card local-import" id="local-import">
+    <h3 class="card-title">從這台電腦的瀏覽器匯入</h3>
+    <p class="small muted" style="margin-top: 0;">只讀取書籤，不會修改瀏覽器。瀏覽器開著也可以讀。</p>
+    <div class="row">
+      <button type="button" class="btn-primary" id="li-scan">掃描本機瀏覽器</button>
+      <span class="small muted" id="li-scan-status" role="status"></span>
+    </div>
+
+    <div id="li-list" class="li-list" hidden></div>
+
+    <div id="li-options" hidden>
+      <fieldset class="li-account">
+        <legend class="small muted">匯入到哪個帳號</legend>
+        <label><input type="radio" name="li-account-mode" value="auto" checked> 每個設定檔自動當作一個帳號（建議）</label>
+        <label class="row gap-sm"><input type="radio" name="li-account-mode" value="fixed"> 全部用同一個帳號：
+          <input type="text" id="li-account" list="account-list" placeholder="例如 me@gmail.com" size="24"></label>
+      </fieldset>
+      <div class="row">
+        <button type="button" id="li-preview">預覽</button>
+        <button type="button" class="btn-primary" id="li-import">匯入勾選的設定檔</button>
+        <span class="small muted" id="li-status" role="status"></span>
+      </div>
+    </div>
+
+    <details class="li-manual">
+      <summary class="small">手動指定路徑（可攜版 Tor Browser、其他位置的設定檔）</summary>
+      <div class="row" style="margin-top: var(--s2);">
+        <select id="li-man-source" aria-label="瀏覽器">
+          {% for b in browsers %}<option value="{{ b.id }}">{{ b.label }}</option>{% endfor %}
+        </select>
+        <input type="text" id="li-man-path" placeholder="書籤檔或設定檔資料夾的完整路徑" style="flex: 1; min-width: 220px;">
+      </div>
+      <div class="row" style="margin-top: var(--s2);">
+        <button type="button" class="btn-sm" id="li-man-preview">預覽</button>
+        <button type="button" class="btn-sm btn-primary" id="li-man-import">匯入</button>
+        <span class="small muted" id="li-man-status" role="status">帳號依上方設定（未掃描時為自動）；只接受該瀏覽器認得的檔案。</span>
+      </div>
+    </details>
+
+    <div id="li-result" class="li-result" hidden></div>
+  </section>
+
   <section class="card">
     <h3 class="card-title">上傳書籤檔</h3>
     <form method="post" action="{{ url_for('importer.import_submit') }}" enctype="multipart/form-data" class="import-form">
@@ -29,6 +72,7 @@
       </div>
     </form>
   </section>
+  </div>
 
   <div>
     <section class="card">
@@ -47,11 +91,14 @@
 
     <section class="card">
       <h3 class="card-title">檔案在哪裡？</h3>
-      <p class="small muted" style="margin: 0;">Chrome：書籤管理員 → ⋮ → 匯出書籤。<br>或直接讀取設定檔的 <code>Bookmarks</code> JSON：</p>
+      <p class="small muted" style="margin: 0;">最簡單：用左邊「掃描本機瀏覽器」。<br>
+        或在任何瀏覽器的書籤管理員選「匯出書籤」，把產生的 HTML 上傳（Chrome、Edge、Firefox、Tor、DuckDuckGo、Safari 都可以）。<br>
+        也可以直接上傳設定檔裡的書籤檔：</p>
       <ul class="path-list">
-        <li>Windows：<code>%LOCALAPPDATA%\Google\Chrome\User Data\Default\Bookmarks</code></li>
-        <li>macOS：<code>~/Library/Application Support/Google/Chrome/Default/Bookmarks</code></li>
+        <li>Chrome / Edge：設定檔資料夾裡的 <code>Bookmarks</code>（JSON）</li>
+        <li>Firefox / Tor：書籤管理 → 匯入與備份 → 備份（<code>.json</code>）</li>
       </ul>
+      <p class="small muted" style="margin: 0;">各瀏覽器的實際位置見 <code>docs/IMPORT.md</code>。</p>
     </section>
 
     <section class="card card-danger">
@@ -65,3 +112,4 @@
   </div>
 </div>
 {% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='import.js') }}"></script>{% endblock %}

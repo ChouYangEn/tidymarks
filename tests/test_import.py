@@ -131,3 +131,64 @@ def test_clear_all(client):
     r = client.post("/import/clear", follow_redirects=True)
     assert "已清空" in r.get_data(as_text=True)
     assert client.get("/api/table").get_json()["total"] == 0
+
+
+# ------------------------------------------------- strategy formats (bookmark_sources)
+from app.services.bookmark_sources import base as src_base  # noqa: E402
+from app.services.bookmark_sources import parse_file  # noqa: E402
+
+
+def test_import_format_error_is_shared():
+    assert ImportFormatError is src_base.ImportFormatError
+    ids = [f.id for f in src_base.formats()]
+    assert "netscape_html" in ids and "chromium_json" in ids
+
+
+def test_records_keep_folder_segments_and_roots():
+    recs = parse_file((FIX / "chrome_export.html").read_bytes())
+    py = next(r for r in recs if r.url == "https://docs.python.org/3/")
+    assert py.folder_path == ("Bookmarks bar", "Dev", "Python") and py.root == "toolbar"
+    assert py.source == "netscape_html"
+    recs = parse_file((FIX / "Bookmarks.json").read_bytes())
+    roots = {r.url: (r.root, r.folder_path) for r in recs}
+    assert roots["https://huggingface.co/"] == ("toolbar", ("書籤列", "AI"))
+    assert roots["http://example.com/"] == ("other", ("其他書籤",))
+
+
+def test_firefox_html_export():
+    recs = {r.url: r for r in parse_file((FIX / "netscape" / "firefox_export.html").read_bytes())}
+    assert set(recs) == {"https://www.mozilla.org/firefox/", "https://developer.mozilla.org/",
+                         "https://news.ycombinator.com/", "https://example.org/"}  # place: dropped
+    ff = recs["https://www.mozilla.org/firefox/"]
+    assert ff.title == "Get Firefox"            # <DD> description not glued to the title
+    assert ff.folder_path == () and ff.root == "menu"
+    assert ff.modified_at == "2023-11-14T22:13:20+00:00"   # LAST_MODIFIED in microseconds
+    mdn = recs["https://developer.mozilla.org/"]
+    assert mdn.folder_path == ("Reading ／ Later",)          # "/" in a name stays one segment
+    assert mdn.tags == ("docs", "web") and mdn.keyword == "mdn"
+    assert recs["https://news.ycombinator.com/"].root == "toolbar"
+    assert recs["https://example.org/"].root == "other"
+    items = {i["url"]: i["folder"] for i in parse_bookmarks(
+        (FIX / "netscape" / "firefox_export.html").read_bytes())}
+    assert items["https://developer.mozilla.org/"] == "Reading ／ Later"
+    assert items["https://news.ycombinator.com/"] == "Bookmarks Toolbar"
+
+
+def test_edge_html_export():
+    recs = {r.url: r for r in parse_file((FIX / "netscape" / "edge_export.html").read_text(
+        encoding="utf-8"))}
+    assert recs["https://outlook.office.com/"].folder_path == ("Favorites bar", "Work")
+    assert recs["https://outlook.office.com/"].root == "toolbar"
+    assert recs["https://learn.microsoft.com/"].root == "other"   # by known root name
+    assert len(recs) == 3
+
+
+def test_chromium_json_edge_quirks():
+    recs = parse_file((FIX / "chromium" / "edge_Bookmarks.json").read_bytes())
+    by = {r.url: r for r in recs}
+    assert set(by) == {"https://www.bing.com/", "https://deep.example.com/",
+                       "https://learn.microsoft.com/", "https://m.example.com/"}
+    assert by["https://deep.example.com/"].folder_path == ("Favorites bar", "A／B")
+    assert by["https://m.example.com/"].root == "mobile"
+    assert detect_format((FIX / "chromium" / "edge_Bookmarks.json").read_text(
+        encoding="utf-8")) == "chrome_json"

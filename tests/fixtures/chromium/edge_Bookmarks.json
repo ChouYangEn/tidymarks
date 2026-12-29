@@ -1,0 +1,97 @@
+{
+   "checksum": "x",
+   "roots": {
+      "bookmark_bar": {
+         "type": "folder",
+         "name": "Favorites bar",
+         "children": [
+            {
+               "type": "url",
+               "name": "Bing",
+               "url": "https://www.bing.com/",
+               "date_added": "13345000000000000",
+               "date_modified": "0",
+               "guid": "Bing",
+               "id": "9"
+            },
+            {
+               "type": "folder",
+               "name": "A/B",
+               "children": [
+                  {
+                     "type": "url",
+                     "name": "Deep",
+                     "url": "https://deep.example.com/",
+                     "date_added": "13345000000000000",
+                     "date_modified": "0",
+                     "guid": "Deep",
+                     "id": "9"
+                  }
+               ],
+               "date_added": "13345000000000000",
+               "date_modified": "0",
+               "guid": "A/B",
+               "id": "8"
+            }
+         ],
+         "date_added": "13345000000000000",
+         "date_modified": "0",
+         "guid": "Favorites bar",
+         "id": "8"
+      },
+      "other": {
+         "type": "folder",
+         "name": "Other favorites",
+         "children": [
+            {
+               "type": "url",
+               "name": "Learn",
+               "url": "https://learn.microsoft.com/",
+               "date_added": "13345000000000000",
+               "date_modified": "0",
+               "guid": "Learn",
+               "id": "9"
+            },
+            {
+               "type": "url",
+               "name": "Edge",
+               "url": "edge://settings/",
+               "date_added": "13345000000000000",
+               "date_modified": "0",
+               "guid": "Edge",
+               "id": "9"
+            }
+         ],
+         "date_added": "13345000000000000",
+         "date_modified": "0",
+         "guid": "Other favorites",
+         "id": "8"
+      },
+      "synced": {
+         "type": "folder",
+         "name": "Mobile favorites",
+         "children": [
+            {
+               "type": "url",
+               "name": "Phone",
+               "url": "https://m.example.com/",
+               "date_added": "13345000000000000",
+               "date_modified": "0",
+               "guid": "Phone",
+               "id": "9"
+            }
+         ],
+         "date_added": "13345000000000000",
+         "date_modified": "0",
+         "guid": "Mobile favorites",
+         "id": "8"
+      },
+      "workspaces_v2": {
+         "children": [],
+         "type": "folder",
+         "name": "Workspaces"
+      }
+   },
+   "sync_metadata": "abc",
+   "version": 1
+}

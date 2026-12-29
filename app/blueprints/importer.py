@@ -1,11 +1,22 @@
-"""/import — upload or paste bookmark exports."""
-from flask import Blueprint, flash, redirect, render_template, request, url_for
+"""/import — upload / paste bookmark exports, or read local browsers directly.
+
+Local browsers go through the strategy registry in ``services/bookmark_sources``
+(see docs/IMPORT.md): this blueprint only talks to ``discover_all`` /
+``find_profile`` / ``read_profile`` / ``profile_from_path`` and never opens a
+path itself, so only files an adapter recognises can ever be read.
+"""
+from pathlib import Path
+
+from flask import Blueprint, flash, jsonify, redirect, render_template, request, url_for
 
 from ..db import get_db
+from ..services import bookmark_sources as bsrc
 from ..services.bookmark_import import ImportFormatError, insert_bookmarks, parse_bookmarks
 from ..services import history
 
 bp = Blueprint("importer", __name__)
+
+PREVIEW_SAMPLES = 5
 
 
 @bp.get("/import")
@@ -14,7 +25,8 @@ def import_page():
     accounts = db.execute(
         "SELECT account, COUNT(*) n FROM bookmarks GROUP BY account ORDER BY account").fetchall()
     total = db.execute("SELECT COUNT(*) FROM bookmarks").fetchone()[0]
-    return render_template("import.html", accounts=accounts, total=total)
+    browsers = [{"id": s.id, "label": s.label} for s in bsrc.sources()]
+    return render_template("import.html", accounts=accounts, total=total, browsers=browsers)
 
 
 @bp.post("/import")
@@ -46,6 +58,92 @@ def import_submit():
     if len(sources) > 1:
         flash(f"合計新增 {total_ins} 筆，重複略過 {total_skip} 筆（帳號：{account or '(未指定)'}）")
     return redirect(url_for("table.index"))
+
+
+# ----------------------------------------------------------- local browsers
+def _env(extra):
+    dirs = [d for d in (extra if isinstance(extra, list) else [extra]) if d and str(d).strip()]
+    return bsrc.Env.current(extra_dirs=[str(d).strip() for d in dirs])
+
+
+@bp.get("/api/import/sources")
+def api_sources():
+    return jsonify({"browsers": bsrc.discover_all(_env(request.args.getlist("extra")))})
+
+
+def _err(e: Exception) -> str:
+    if isinstance(e, KeyError):
+        return str(e.args[0]) if e.args else "KeyError"
+    if isinstance(e, (bsrc.SourceReadError, bsrc.ImportFormatError, ImportFormatError)):
+        return str(e)
+    return f"{type(e).__name__}: {e}"
+
+
+def _resolve_profiles(data, env):
+    """[(label, Profile | None, error | None)] for the request, in order."""
+    out = []
+    if data.get("source"):
+        sid, path = str(data.get("source")), str(data.get("path") or "").strip()
+        label = f"{sid}: {path}"
+        if not path:
+            return [(label, None, "請輸入路徑")]
+        try:
+            prof = bsrc.get_source(sid).profile_from_path(Path(path).expanduser())
+        except Exception as e:   # noqa: BLE001 - unknown source / adapter bug must not 500
+            return [(label, None, _err(e))]
+        if prof is None:
+            return [(label, None, "這個路徑不是此瀏覽器的書籤檔或設定檔資料夾")]
+        return [(prof.key, prof, None)]
+    seen = set()
+    for key in data.get("profiles") or []:
+        key = str(key)
+        if key in seen:
+            continue
+        seen.add(key)
+        try:
+            out.append((key, bsrc.find_profile(key, env), None))
+        except Exception as e:   # noqa: BLE001
+            out.append((key, None, _err(e)))
+    return out
+
+
+@bp.post("/api/import/local")
+def api_import_local():
+    data = request.get_json(silent=True) or {}
+    env = _env(data.get("extra") or [])
+    targets = _resolve_profiles(data, env)
+    if not targets:
+        return jsonify({"error": "請至少勾選一個設定檔"}), 400
+    preview = bool(data.get("preview"))
+    auto = (data.get("account_mode") or "auto") != "fixed"
+    fixed_account = (data.get("account") or "").strip()
+    db = None if preview else get_db()
+
+    results = []
+    totals = {"parsed": 0, "inserted": 0, "skipped": 0}
+    for key, prof, err in targets:
+        res = {"key": key, "name": prof.name if prof else key,
+               "source": prof.source_id if prof else "", "account": None,
+               "parsed": 0, "inserted": 0, "skipped": 0, "error": err}
+        if prof is not None:
+            res["account"] = (prof.account_hint or prof.name) if auto else fixed_account
+            try:
+                records = bsrc.read_profile(prof)
+                res["parsed"] = len(records)
+                if preview:
+                    res["samples"] = [r.title for r in records[:PREVIEW_SAMPLES]]
+                    res["folders"] = len({r.folder for r in records})
+                else:
+                    ins, skip = insert_bookmarks(db, [r.to_item() for r in records],
+                                                 res["account"])
+                    res["inserted"], res["skipped"] = ins, skip
+            except Exception as e:   # noqa: BLE001 - one profile never aborts the others
+                res["error"] = _err(e)
+        for k in totals:
+            totals[k] += res[k]
+        results.append(res)
+    return jsonify({"preview": preview, "results": results, "totals": totals,
+                    "table_url": url_for("table.index")})
 
 
 @bp.post("/import/clear")

@@ -815,3 +815,20 @@ details.batch.is-reverted > summary .batch-title { color: var(--muted); text-dec
 .restore-plan .alert-body { display: flex; flex-direction: column; gap: var(--s2); }
 .conflict-list { margin: 0; padding-left: 18px; }
 .conflict-list li { margin: 4px 0; }
+
+/* ------------------------------------------------ /import: local browsers (import.js) */
+.local-import .li-list { display: grid; gap: var(--s2); margin: var(--s3) 0; }
+.li-browser { border: 1px solid var(--border); border-radius: var(--radius); padding: var(--s2) var(--s3); display: grid; gap: 6px; }
+.li-browser.is-empty { opacity: .6; background: var(--surface-2, transparent); }
+.li-browser-head { display: flex; align-items: center; gap: var(--s2); }
+label.li-profile { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; }
+label.li-profile input { margin-top: 3px; }
+.li-profile-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.li-path { font-size: 11px; color: var(--muted); overflow-wrap: anywhere; }
+.li-error { color: var(--danger); }
+.li-account { border: 0; padding: 0; margin: 0 0 var(--s3); display: grid; gap: 6px; font-size: 13px; }
+.li-account legend { padding: 0; margin-bottom: 4px; }
+.li-manual { margin-top: var(--s3); }
+.li-result { margin-top: var(--s3); display: grid; gap: var(--s2); }
+.li-table { width: 100%; }
+.li-samples { max-width: 320px; }

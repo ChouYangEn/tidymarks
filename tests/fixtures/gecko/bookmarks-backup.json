@@ -1,0 +1,23 @@
+{"guid":"root________","title":"","index":0,"dateAdded":1700000000000000,"lastModified":1700000000000000,"id":1,"typeCode":2,"type":"text/x-moz-place-container","root":"placesRoot","children":[
+ {"guid":"menu________","title":"menu","index":0,"dateAdded":1700000000000000,"lastModified":1700000000000000,"id":2,"typeCode":2,"type":"text/x-moz-place-container","root":"bookmarksMenuFolder","children":[
+  {"guid":"bmNews______","title":"News","index":0,"dateAdded":1700000000000000,"lastModified":1700000000000000,"id":20,"typeCode":1,"type":"text/x-moz-place","uri":"https://news.example.com/"},
+  {"guid":"sep1________","title":"","index":1,"dateAdded":1700000000000000,"lastModified":1700000000000000,"id":21,"typeCode":3,"type":"text/x-moz-place-separator"},
+  {"guid":"query1______","title":"Recent Tags","index":2,"dateAdded":1700000000000000,"lastModified":1700000000000000,"id":22,"typeCode":1,"type":"text/x-moz-place","uri":"place:sort=8&maxResults=10"}
+ ]},
+ {"guid":"toolbar_____","title":"toolbar","index":1,"dateAdded":1700000000000000,"lastModified":1700000000000000,"id":3,"typeCode":2,"type":"text/x-moz-place-container","root":"toolbarFolder","children":[
+  {"guid":"folderDev___","title":"Dev","index":0,"dateAdded":1700000000000000,"lastModified":1700000000000000,"id":30,"typeCode":2,"type":"text/x-moz-place-container","children":[
+   {"guid":"bmGithub____","title":"GitHub","index":0,"dateAdded":1700000000000000,"lastModified":1700000000000000,"id":31,"typeCode":1,"type":"text/x-moz-place","uri":"https://github.com/","tags":"code,git","keyword":"gh","iconUri":"https://github.com/favicon.ico"}
+  ]}
+ ]},
+ {"guid":"tags________","title":"tags","index":2,"dateAdded":1700000000000000,"lastModified":1700000000000000,"id":4,"typeCode":2,"type":"text/x-moz-place-container","root":"tagsFolder","children":[
+  {"guid":"tagNews_____","title":"news","index":0,"typeCode":2,"type":"text/x-moz-place-container","children":[
+   {"guid":"tagbm1______","title":"","index":0,"typeCode":1,"type":"text/x-moz-place","uri":"https://news.example.com/"}
+  ]}
+ ]},
+ {"guid":"unfiled_____","title":"unfiled","index":3,"dateAdded":1700000000000000,"lastModified":1700000000000000,"id":5,"typeCode":2,"type":"text/x-moz-place-container","root":"unfiledBookmarksFolder","children":[
+  {"guid":"bmOther_____","title":"Other","index":0,"dateAdded":1700000000000000,"lastModified":1700000000000000,"id":50,"typeCode":1,"type":"text/x-moz-place","uri":"https://other.example.com/"}
+ ]},
+ {"guid":"mobile______","title":"mobile","index":4,"dateAdded":1700000000000000,"lastModified":1700000000000000,"id":6,"typeCode":2,"type":"text/x-moz-place-container","root":"mobileFolder","children":[
+  {"guid":"bmMobile____","title":"Mobile","index":0,"dateAdded":1700000000000000,"lastModified":1700000000000000,"id":60,"typeCode":1,"type":"text/x-moz-place","uri":"https://m.example.com/"}
+ ]}
+]}
