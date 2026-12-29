@@ -1,12 +1,12 @@
-; Bookmark Tagger Windows installer (Inno Setup 6.7). Built by packaging\build.ps1, which stages:
+; TidyMarks Windows installer (Inno Setup 6.7). Built by packaging\build.ps1, which stages:
 ;   {#StageDir}\python\   CPython 3.11 (python-build-standalone) with the app's dependencies already installed
 ;   {#StageDir}\app\      run.py, starter.pyw, VERSION, app\, data\schema.example.json, data\sample_bookmarks.html,
-;                         packaging\bookmark-tagger.ico, packaging\installed-packages.txt
+;                         packaging\tidymarks.ico, packaging\installed-packages.txt
 ;   {#StageDir}\LICENSE.txt  (only when the repo has a LICENSE file; build.ps1 then passes /DLicenseFile=...)
-; Per-user install without administrator rights ({localappdata}\Programs\BookmarkTagger by default).
-; The user's data lives in %LOCALAPPDATA%\BookmarkTagger (data\ = bookmarks database, tag definitions,
+; Per-user install without administrator rights ({localappdata}\Programs\TidyMarks by default).
+; The user's data lives in %LOCALAPPDATA%\TidyMarks (data\ = bookmarks database, tag definitions,
 ; LLM settings; logs\; run\) - see starter.pyw. Uninstalling removes logs\ and run\ and asks before deleting data\.
-; BOOKMARK_TAGGER_HOME (starter.pyw) is honoured here too.
+; TIDYMARKS_HOME (starter.pyw) is honoured here too.
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
@@ -21,23 +21,23 @@
   #define IslDir "_build\isl"
 #endif
 #ifndef IconFile
-  #define IconFile "bookmark-tagger.ico"
+  #define IconFile "tidymarks.ico"
 #endif
-#define RepoUrl "https://github.com/ChouYangEn/chrome_bookmark_cleaner"
+#define RepoUrl "https://github.com/ChouYangEn/tidymarks"
 
 [Setup]
 AppId={{3FFC3263-A95A-4123-807C-370FFC643F3B}
-AppName=Bookmark Tagger
+AppName=TidyMarks
 AppVersion={#AppVersion}
-AppVerName=Bookmark Tagger {#AppVersion}
+AppVerName=TidyMarks {#AppVersion}
 AppPublisher=ChouYangEn
 AppPublisherURL={#RepoUrl}
 AppSupportURL={#RepoUrl}/issues
 AppUpdatesURL={#RepoUrl}/releases
 VersionInfoVersion={#AppVersion}
-VersionInfoDescription=Bookmark Tagger 安裝程式
-DefaultDirName={autopf}\BookmarkTagger
-DefaultGroupName=Bookmark Tagger
+VersionInfoDescription=TidyMarks 安裝程式
+DefaultDirName={autopf}\TidyMarks
+DefaultGroupName=TidyMarks
 DisableProgramGroupPage=yes
 UsePreviousAppDir=yes
 PrivilegesRequired=lowest
@@ -48,10 +48,10 @@ MinVersion=10.0
 LicenseFile={#LicenseFile}
 #endif
 OutputDir={#OutDir}
-OutputBaseFilename=BookmarkTagger-Setup-{#AppVersion}
+OutputBaseFilename=TidyMarks-Setup-{#AppVersion}
 SetupIconFile={#IconFile}
-UninstallDisplayIcon={app}\app\packaging\bookmark-tagger.ico
-UninstallDisplayName=Bookmark Tagger {#AppVersion}
+UninstallDisplayIcon={app}\app\packaging\tidymarks.ico
+UninstallDisplayName=TidyMarks {#AppVersion}
 Compression=lzma2/ultra64
 SolidCompression=yes
 LZMAUseSeparateProcess=yes
@@ -69,11 +69,11 @@ Name: "zhtw"; MessagesFile: "{#IslDir}\ChineseTraditional.isl"
 zhtw.RetryCancelSelectAction=選擇要怎麼做
 zhtw.RetryCancelRetry=重試(&T)
 zhtw.RetryCancelCancel=取消
-zhtw.FinishedLabel=Bookmark Tagger 已安裝完成。%n%n啟動後會出現一個小視窗（使用期間不要關），瀏覽器會自動打開。到「匯入」頁按「掃描本機瀏覽器」就能開始。
+zhtw.FinishedLabel=TidyMarks 已安裝完成。%n%n啟動後會出現一個小視窗（使用期間不要關），瀏覽器會自動打開。到「匯入」頁按「掃描本機瀏覽器」就能開始。
 
 [CustomMessages]
-zhtw.LaunchApp=啟動 Bookmark Tagger
-zhtw.ShortcutComment=Bookmark Tagger：書籤整理器（本機 AI 分類、分群、寫回瀏覽器）
+zhtw.LaunchApp=啟動 TidyMarks
+zhtw.ShortcutComment=TidyMarks：書籤整理器（本機 AI 分類、分群、寫回瀏覽器）
 zhtw.AskDeleteData=要一併刪除你的書籤資料（資料庫、標籤定義、LLM 設定）嗎？%n%n%1%n%n建議選「否」保留，日後重新安裝可以直接使用。
 zhtw.DataKept=你的資料仍保留在：%n%1
 
@@ -93,10 +93,10 @@ Source: "{#StageDir}\LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
 #endif
 
 [Icons]
-Name: "{autoprograms}\Bookmark Tagger"; Filename: "{app}\python\pythonw.exe"; Parameters: "-I ""{app}\app\starter.pyw"""; \
-  WorkingDir: "{app}\app"; IconFilename: "{app}\app\packaging\bookmark-tagger.ico"; Comment: "{cm:ShortcutComment}"
-Name: "{autodesktop}\Bookmark Tagger"; Filename: "{app}\python\pythonw.exe"; Parameters: "-I ""{app}\app\starter.pyw"""; \
-  WorkingDir: "{app}\app"; IconFilename: "{app}\app\packaging\bookmark-tagger.ico"; Comment: "{cm:ShortcutComment}"; Tasks: desktopicon
+Name: "{autoprograms}\TidyMarks"; Filename: "{app}\python\pythonw.exe"; Parameters: "-I ""{app}\app\starter.pyw"""; \
+  WorkingDir: "{app}\app"; IconFilename: "{app}\app\packaging\tidymarks.ico"; Comment: "{cm:ShortcutComment}"
+Name: "{autodesktop}\TidyMarks"; Filename: "{app}\python\pythonw.exe"; Parameters: "-I ""{app}\app\starter.pyw"""; \
+  WorkingDir: "{app}\app"; IconFilename: "{app}\app\packaging\tidymarks.ico"; Comment: "{cm:ShortcutComment}"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\python\pythonw.exe"; Parameters: "-I ""{app}\app\starter.pyw"""; WorkingDir: "{app}\app"; \
@@ -111,9 +111,9 @@ Type: dirifempty; Name: "{app}"
 [Code]
 function HomeDir(): String;
 begin
-  Result := GetEnv('BOOKMARK_TAGGER_HOME');
+  Result := GetEnv('TIDYMARKS_HOME');
   if Trim(Result) = '' then
-    Result := ExpandConstant('{localappdata}') + '\BookmarkTagger';
+    Result := ExpandConstant('{localappdata}') + '\TidyMarks';
 end;
 
 { Ask a running copy (starter.pyw writes its port and a stop token into HomeDir\run) to quit. }

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}書籤表格 - Bookmark Tagger{% endblock %}
+{% block title %}書籤表格 - TidyMarks{% endblock %}
 {% macro sort_th(col, label) -%}
   {%- set active = p.sort == col -%}
   {%- set nd = 'desc' if active and p.dir == 'asc' else 'asc' -%}

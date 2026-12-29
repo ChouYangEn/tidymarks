@@ -1,4 +1,4 @@
-# Bookmark Tagger — Architecture & Contracts
+# TidyMarks — Architecture & Contracts
 
 Python (Flask) web tool: import Google/Chrome bookmarks → one big table →
 LLM-assisted tagging driven by an injected JSON schema → clustering view.

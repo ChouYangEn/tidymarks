@@ -5,7 +5,7 @@ Export
 * table export (CSV with BOM / XLSX / JSON) of the filtered bookmark table
 * summary statistics (per-dimension counts, cross-tab, accounts, folders)
 * tag-based Netscape bookmark HTML (folders built from chosen dimensions)
-* full backup JSON  ``{"format": "bookmark-tagger-backup", "version": 1, ...}``
+* full backup JSON  ``{"format": "tidymarks-backup", "version": 1, ...}``
 * LLM-friendly "待分類" files (JSONL / CSV) + prompt text
 
 Re-import
@@ -29,8 +29,9 @@ from datetime import datetime, timezone
 from ..db import now_iso
 from . import tags as tagsvc
 
-BACKUP_FORMAT = "bookmark-tagger-backup"
-TABLE_FORMAT = "bookmark-tagger-table"
+BACKUP_FORMAT = "tidymarks-backup"
+BACKUP_FORMATS = (BACKUP_FORMAT, "bookmark-tagger-backup")   # old name still restores
+TABLE_FORMAT = "tidymarks-table"
 UNTAGGED_LABEL = "(未標記)"
 UNCLASSIFIED_FOLDER = "未分類"
 MULTI_JOIN = " | "
@@ -427,8 +428,8 @@ def make_backup(db, schema) -> dict:
 
 
 def validate_backup(data) -> dict:
-    if not isinstance(data, dict) or data.get("format") != BACKUP_FORMAT:
-        raise ReimportError("不是 bookmark-tagger 完整備份檔")
+    if not isinstance(data, dict) or data.get("format") not in BACKUP_FORMATS:
+        raise ReimportError("不是 TidyMarks 完整備份檔")
     if not isinstance(data.get("bookmarks"), list):
         raise ReimportError("備份檔缺少 bookmarks 陣列")
     for b in data["bookmarks"]:
@@ -643,7 +644,7 @@ def parse_upload(filename: str, raw: bytes) -> dict:
                 if isinstance(obj, dict):
                     rows.append(obj)
             return {"kind": "table", "format": "jsonl", "rows": rows}
-        if isinstance(data, dict) and data.get("format") == BACKUP_FORMAT:
+        if isinstance(data, dict) and data.get("format") in BACKUP_FORMATS:
             return {"kind": "backup", "format": "backup", "backup": validate_backup(data)}
         if isinstance(data, dict) and isinstance(data.get("rows"), list):
             return {"kind": "table", "format": "json",

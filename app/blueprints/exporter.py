@@ -284,7 +284,7 @@ def export_tagtree():
 def export_backup():
     data = xio.make_backup(get_db(), load_schema())
     return _download(json.dumps(data, ensure_ascii=False, indent=1),
-                     f"bookmark_tagger_backup_{_stamp()}.json", "application/json")
+                     f"tidymarks_backup_{_stamp()}.json", "application/json")
 
 
 @bp.get("/export/llm.<fmt>")

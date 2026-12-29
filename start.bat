@@ -1,10 +1,10 @@
 @echo off
-rem Bookmark Tagger - run from source (Windows). Double-click: creates .venv on first use, then starts the
+rem TidyMarks - run from source (Windows). Double-click: creates .venv on first use, then starts the
 rem server and opens the browser. This window is the server log; close it or press Ctrl+C to stop.
 chcp 65001 >nul
 setlocal
 cd /d "%~dp0"
-title Bookmark Tagger
+title TidyMarks
 set PYTHONUTF8=1
 set PYTHONIOENCODING=utf-8
 

@@ -126,7 +126,7 @@ def test_csv_export_bom_columns_and_filters(app, client):
 def test_json_export_multi_as_list(app, client):
     insert(app, SAMPLE)
     j = json.loads(client.get("/export/table.json").data)
-    assert j["format"] == "bookmark-tagger-table" and len(j["rows"]) == 4
+    assert j["format"] == "tidymarks-table" and len(j["rows"]) == 4
     assert j["rows"][0]["topic"] == "程式開發"
 
 
@@ -318,7 +318,7 @@ def test_backup_wipe_restore(app, client):
     before = _dump(app)
     raw = client.get("/export/backup.json").data
     data = json.loads(raw)
-    assert data["format"] == "bookmark-tagger-backup" and data["version"] == 1
+    assert data["format"] == "tidymarks-backup" and data["version"] == 1
     assert data["schema"]["dimensions"] and len(data["bookmarks"]) == 5
     assert data["bookmarks"][0]["tags"]["topic"]["source"] == "ai"
     conn = connect(app.config["DATABASE"])

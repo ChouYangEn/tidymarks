@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bookmark Tagger 書籤整理器</title>
+<title>TidyMarks 書籤整理器</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@400;700&family=Noto+Sans+TC:wght@400;500;700&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
 <style>
@@ -195,7 +195,7 @@ dialog.lb button{position:fixed;top:14px;right:18px;font:600 15px var(--body);ba
 </svg>
 
 <header class="top"><div class="wrap">
-  <a class="logo" href="#top"><span class="mark"><svg class="i"><use href="#i-book"/></svg></span>Bookmark Tagger</a>
+  <a class="logo" href="#top"><span class="mark"><svg class="i"><use href="#i-book"/></svg></span>TidyMarks</a>
   <span class="pill">v0.1 · 早期版本</span>
   <nav>
     <a class="sec" href="#what">功能</a>
@@ -203,7 +203,7 @@ dialog.lb button{position:fixed;top:14px;right:18px;font:600 15px var(--body);ba
     <a class="sec" href="#screens">畫面</a>
     <a class="sec" href="#privacy">隱私</a>
     <a class="sec" href="#install">安裝</a>
-    <a class="gh" href="https://github.com/ChouYangEn/chrome_bookmark_cleaner" target="_blank" rel="noopener"><svg class="i"><use href="#i-gh"/></svg>GitHub</a>
+    <a class="gh" href="https://github.com/ChouYangEn/tidymarks" target="_blank" rel="noopener"><svg class="i"><use href="#i-gh"/></svg>GitHub</a>
   </nav>
 </div></header>
 
@@ -211,13 +211,13 @@ dialog.lb button{position:fixed;top:14px;right:18px;font:600 15px var(--body);ba
 <div class="hero">
  <div class="wrap split">
   <div>
-    <p class="eyebrow">Bookmark Tagger · 書籤整理器</p>
+    <p class="eyebrow">TidyMarks · 書籤整理器</p>
     <h1>書籤散在好幾個瀏覽器？<br><em>一次收齊，整理好再寫回去</em></h1>
     <p class="lede">一鍵掃描本機 Chrome、Edge、Firefox、Tor、DuckDuckGo 的每個 profile，收成一張大表格；規則和本機 AI 依你定義的欄位幫每一筆上標籤，自動分群成乾淨的資料夾，再寫回你指定的瀏覽器。全部在你自己的電腦上跑，書籤不上傳。</p>
     <div class="cta">
       <a class="btn primary" href="#install"><svg class="i"><use href="#i-in"/></svg>下載 Windows 安裝檔</a>
       <a class="btn" href="#screens"><svg class="i"><use href="#i-eye"/></svg>看畫面</a>
-      <a class="btn" href="https://github.com/ChouYangEn/chrome_bookmark_cleaner" target="_blank" rel="noopener"><svg class="i"><use href="#i-gh"/></svg>GitHub</a>
+      <a class="btn" href="https://github.com/ChouYangEn/tidymarks" target="_blank" rel="noopener"><svg class="i"><use href="#i-gh"/></svg>GitHub</a>
     </div>
   </div>
   <div class="demo" role="img" aria-label="示意圖：雜亂的書籤經過整理，變成分好類、帶標籤的資料夾">
@@ -355,10 +355,10 @@ dialog.lb button{position:fixed;top:14px;right:18px;font:600 15px var(--body);ba
   <div class="head"><p class="eyebrow">Install</p><h2>兩種裝法，挑一種</h2><p class="sub">Windows 使用者建議直接用安裝檔；想看原始碼、或在 macOS / Linux 上跑，用 Python。</p></div>
   <div class="dl">
     <div class="card"><div class="ic"><svg class="i"><use href="#i-in"/></svg></div><span class="tag">方法一 · Windows 10 / 11</span><b>安裝檔，不用裝 Python</b>
-      <ol><li>到 GitHub 的 Releases 下載 <code>BookmarkTagger-Setup-x.y.z.exe</code>，雙擊安裝，不需要系統管理員。</li>
+      <ol><li>到 GitHub 的 Releases 下載 <code>TidyMarks-Setup-x.y.z.exe</code>，雙擊安裝，不需要系統管理員。</li>
       <li>出現「Windows 已保護您的電腦」→「其他資訊」→「仍要執行」（安裝檔沒有簽章，可用附的 .sha256 核對）。</li>
-      <li>從開始功能表開 <b>Bookmark Tagger</b>：一個小視窗加上自動打開的瀏覽器。關掉小視窗就結束。</li></ol>
-      <a class="btn primary" style="margin-top:12px;align-self:flex-start" href="https://github.com/ChouYangEn/chrome_bookmark_cleaner/releases/latest" target="_blank" rel="noopener"><svg class="i"><use href="#i-in"/></svg>前往下載</a></div>
+      <li>從開始功能表開 <b>TidyMarks</b>：一個小視窗加上自動打開的瀏覽器。關掉小視窗就結束。</li></ol>
+      <a class="btn primary" style="margin-top:12px;align-self:flex-start" href="https://github.com/ChouYangEn/tidymarks/releases/latest" target="_blank" rel="noopener"><svg class="i"><use href="#i-in"/></svg>前往下載</a></div>
     <div class="card"><div class="ic"><svg class="i"><use href="#i-gh"/></svg></div><span class="tag">方法二 · Python 3.10+</span><b>從原始碼執行</b>
       <ol><li><code>git clone</code> 專案（指令在下面）。</li>
       <li>Windows：雙擊 <code>start.bat</code>，第一次會自動建環境、裝套件，然後打開瀏覽器。</li>
@@ -366,8 +366,8 @@ dialog.lb button{position:fixed;top:14px;right:18px;font:600 15px var(--body);ba
   </div>
   <div class="steps">
     <div class="step"><div><b>下載專案</b>
-<pre id="c1"><button class="copy" data-copy="c1">複製</button>git clone https://github.com/ChouYangEn/chrome_bookmark_cleaner.git
-cd chrome_bookmark_cleaner</pre></div></div>
+<pre id="c1"><button class="copy" data-copy="c1">複製</button>git clone https://github.com/ChouYangEn/tidymarks.git
+cd tidymarks</pre></div></div>
     <div class="step"><div><b>建虛擬環境、裝套件、啟動</b><p>Windows 直接雙擊 <code>start.bat</code> 就會做完這一步。看到 <code>Running on http://127.0.0.1:5000</code> 就打開瀏覽器。</p>
 <pre id="c2"><button class="copy" data-copy="c2">複製</button>python3 -m venv .venv
 source .venv/bin/activate
@@ -418,14 +418,14 @@ python run.py</pre></div></div>
   <div class="promo">
     <div><h2>把書籤整理這件事，交給它慢慢做完</h2><p>Windows 安裝檔、原始碼、文件、範例書籤都在 GitHub。說明文件在 <code>docs/</code>。</p></div>
     <div class="cta">
-      <a class="btn" href="https://github.com/ChouYangEn/chrome_bookmark_cleaner/releases/latest" target="_blank" rel="noopener"><svg class="i"><use href="#i-in"/></svg>下載安裝檔</a>
-      <a class="btn ghost" href="https://github.com/ChouYangEn/chrome_bookmark_cleaner" target="_blank" rel="noopener"><svg class="i"><use href="#i-gh"/></svg>GitHub</a>
+      <a class="btn" href="https://github.com/ChouYangEn/tidymarks/releases/latest" target="_blank" rel="noopener"><svg class="i"><use href="#i-in"/></svg>下載安裝檔</a>
+      <a class="btn ghost" href="https://github.com/ChouYangEn/tidymarks" target="_blank" rel="noopener"><svg class="i"><use href="#i-gh"/></svg>GitHub</a>
     </div>
   </div>
 </div></section>
 </main>
 
-<footer>Bookmark Tagger 書籤整理器 · 截圖為示範資料（範例網址，不是任何人的真實書籤） · 本頁原始檔在 repo 的 <code>docs/showcase/</code><br><span lang="en">A local, privacy-first bookmark organiser: scan every browser profile, tag with rules + a local LLM, cluster, write back.</span></footer>
+<footer>TidyMarks 書籤整理器 · 截圖為示範資料（範例網址，不是任何人的真實書籤） · 本頁原始檔在 repo 的 <code>docs/showcase/</code><br><span lang="en">A local, privacy-first bookmark organiser: scan every browser profile, tag with rules + a local LLM, cluster, write back.</span></footer>
 
 <dialog class="lb" id="lb"><button id="lbClose">關閉 ✕</button><img id="lbImg" alt=""></dialog>
 

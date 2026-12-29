@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Builds the Bookmark Tagger Windows installer (BookmarkTagger-Setup-<version>.exe) with Inno Setup.
+  Builds the TidyMarks Windows installer (TidyMarks-Setup-<version>.exe) with Inno Setup.
 
 .DESCRIPTION
   Same approach as the owner's KaraStrum project (a relocatable CPython + the program files + an Inno Setup
@@ -13,8 +13,8 @@
   3. Copies the program: app\, run.py, starter.pyw, VERSION, data\schema.example.json (seeds the user's
      tag definitions), data\sample_bookmarks.html, the icon, README.md, LICENSE (when present).
      Syntax-checks everything and runs a smoke test: the staged launcher in console mode with a throw-away
-     BOOKMARK_TAGGER_HOME must answer on /__starter__/ping and serve / with HTTP 200, then stop.
-  4. Compiles packaging\bookmark-tagger.iss with ISCC.exe. Without -Iscc it looks in PATH and the usual
+     TIDYMARKS_HOME must answer on /__starter__/ping and serve / with HTTP 200, then stop.
+  4. Compiles packaging\tidymarks.iss with ISCC.exe. Without -Iscc it looks in PATH and the usual
      install folders, else downloads Inno Setup 6.7.4 (SHA-256 + Authenticode checked) and unpacks it in
      portable mode into -WorkDir (no registry entries, no Start menu).
   5. Writes <installer>.sha256 and fails when the installer is bigger than -MaxMB.
@@ -64,7 +64,7 @@ if (-not $Version) {
   $Version = ([IO.File]::ReadAllText((Join-Path $Root "VERSION"))).Trim()
 }
 if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "version '$Version' is not X.Y.Z (Inno Setup's VersionInfoVersion needs numbers)" }
-Write-Host "Bookmark Tagger $Version"
+Write-Host "TidyMarks $Version"
 
 function Get-Verified([string]$Url, [string]$Sha, [string]$Dest) {
   if ((Test-Path $Dest) -and ((Get-FileHash $Dest -Algorithm SHA256).Hash -eq $Sha.ToUpper())) { return }
@@ -127,7 +127,7 @@ foreach ($f in "schema.example.json", "sample_bookmarks.html") {
   Copy-Item $src (Join-Path $App "data\$f")
 }
 Copy-Item -Recurse (Join-Path $Root "app") (Join-Path $App "app")
-Copy-Item (Join-Path $Pack "bookmark-tagger.ico") (Join-Path $App "packaging\bookmark-tagger.ico")
+Copy-Item (Join-Path $Pack "tidymarks.ico") (Join-Path $App "packaging\tidymarks.ico")
 $License = Get-ChildItem $Root -File | Where-Object { $_.Name -match '^LICENSE(\.md|\.txt)?$' } | Select-Object -First 1
 if ($License) { Copy-Item $License.FullName (Join-Path $Stage "LICENSE.txt") }
 else { Write-Host "    note: no LICENSE file in the repo; the installer shows no license page" -ForegroundColor Yellow }
@@ -142,7 +142,7 @@ if (-not $SkipSmokeTest) {
   Step "smoke test (staged launcher, throw-away data folder)"
   $SmokeHome = Join-Path $WorkDir "smoke-home"
   if (Test-Path $SmokeHome) { Remove-Item -Recurse -Force $SmokeHome }
-  $env:BOOKMARK_TAGGER_HOME = $SmokeHome
+  $env:TIDYMARKS_HOME = $SmokeHome
   $Launcher = Join-Path $App "starter.pyw"
   $proc = Start-Process -FilePath $PyExe -ArgumentList @("-I", "`"$Launcher`"", "--console", "--no-browser", "--port", "5899") `
     -PassThru -WindowStyle Hidden -RedirectStandardOutput (Join-Path $WorkDir "smoke.out.log") -RedirectStandardError (Join-Path $WorkDir "smoke.err.log")
@@ -152,13 +152,13 @@ if (-not $SkipSmokeTest) {
     try {
       $ping = Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 "http://127.0.0.1:5899/__starter__/ping"
       $page = Invoke-WebRequest -UseBasicParsing -TimeoutSec 20 "http://127.0.0.1:5899/"
-      $ok = ($ping.Content -match "bookmark-tagger") -and ($page.StatusCode -eq 200)
+      $ok = ($ping.Content -match "tidymarks") -and ($page.StatusCode -eq 200)
     } catch { }
   }
   & $PyExe -I $Launcher --stop | Out-Null
   Start-Sleep -Seconds 1
   if (-not $proc.HasExited) { Stop-Process -Id $proc.Id -Force }
-  Remove-Item Env:\BOOKMARK_TAGGER_HOME
+  Remove-Item Env:\TIDYMARKS_HOME
   $seeded = Test-Path (Join-Path $SmokeHome "data\schema.json")
   if (-not $ok -or -not $seeded) {
     Get-Content (Join-Path $WorkDir "smoke.err.log") -ErrorAction SilentlyContinue | Select-Object -Last 30
@@ -202,19 +202,19 @@ $IslDir = Join-Path $WorkDir "isl"
 New-Item -ItemType Directory -Force $IslDir | Out-Null
 Get-Verified $IslUrl $IslSha (Join-Path $IslDir "ChineseTraditional.isl")
 # ISCC reads scripts without a BOM in the ANSI code page: compile a UTF-8-with-BOM, CRLF copy
-$iss = Join-Path $WorkDir "bookmark-tagger.iss"
-$text = [IO.File]::ReadAllText((Join-Path $Pack "bookmark-tagger.iss"), [Text.Encoding]::UTF8) -replace "`r?`n", "`r`n"
+$iss = Join-Path $WorkDir "tidymarks.iss"
+$text = [IO.File]::ReadAllText((Join-Path $Pack "tidymarks.iss"), [Text.Encoding]::UTF8) -replace "`r?`n", "`r`n"
 [IO.File]::WriteAllText($iss, $text, (New-Object Text.UTF8Encoding $true))
 $isccArgs = @("/Qp", "/DAppVersion=$Version", "/DStageDir=$Stage", "/DOutDir=$OutDir", "/DIslDir=$IslDir",
-              "/DIconFile=$(Join-Path $Pack 'bookmark-tagger.ico')")
+              "/DIconFile=$(Join-Path $Pack 'tidymarks.ico')")
 if ($License) { $isccArgs += "/DLicenseFile=$(Join-Path $Stage 'LICENSE.txt')" }
 & $IsccExe @isccArgs $iss
 if ($LASTEXITCODE -ne 0) { throw "ISCC failed ($LASTEXITCODE)" }
 
 # ---- 5. result
-$setup = Join-Path $OutDir "BookmarkTagger-Setup-$Version.exe"
+$setup = Join-Path $OutDir "TidyMarks-Setup-$Version.exe"
 $sha = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower()
-[IO.File]::WriteAllText("$setup.sha256", "$sha *BookmarkTagger-Setup-$Version.exe`n", (New-Object Text.UTF8Encoding $false))
+[IO.File]::WriteAllText("$setup.sha256", "$sha *TidyMarks-Setup-$Version.exe`n", (New-Object Text.UTF8Encoding $false))
 $mb = (Get-Item $setup).Length / 1MB
 Write-Host ("installer: {0}  ({1:N1} MB)" -f $setup, $mb) -ForegroundColor Green
 Write-Host "SHA-256:   $sha"

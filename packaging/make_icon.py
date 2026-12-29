@@ -1,4 +1,4 @@
-"""Draw packaging/bookmark-tagger.ico (the app logo: white bookmark on an indigo-violet rounded square).
+"""Draw packaging/tidymarks.ico (the app logo: white bookmark on an indigo-violet rounded square).
 
     python packaging/make_icon.py
 
@@ -85,6 +85,6 @@ def build_ico(path: Path) -> None:
 
 
 if __name__ == "__main__":
-    out = Path(__file__).resolve().parent / "bookmark-tagger.ico"
+    out = Path(__file__).resolve().parent / "tidymarks.ico"
     build_ico(out)
     print(f"wrote {out} ({out.stat().st_size} bytes)")

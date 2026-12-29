@@ -46,7 +46,7 @@ jobs:
         run: powershell -ExecutionPolicy Bypass -File packaging\build.ps1
       - uses: actions/upload-artifact@v4
         with:
-          name: BookmarkTagger-Setup
+          name: TidyMarks-Setup
           path: packaging/dist/*
           if-no-files-found: error
       - name: Draft release
@@ -54,7 +54,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           draft: true
-          name: Bookmark Tagger ${{ github.ref_name }}
+          name: TidyMarks ${{ github.ref_name }}
           files: |
-            packaging/dist/BookmarkTagger-Setup-*.exe
-            packaging/dist/BookmarkTagger-Setup-*.exe.sha256
+            packaging/dist/TidyMarks-Setup-*.exe
+            packaging/dist/TidyMarks-Setup-*.exe.sha256

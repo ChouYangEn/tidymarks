@@ -1,4 +1,4 @@
-"""Bookmark Tagger starter (the program the installed shortcut runs): starts the local web app and opens the browser.
+"""TidyMarks starter (the program the installed shortcut runs): starts the local web app and opens the browser.
 
     pythonw.exe starter.pyw [--no-browser] [--port N]   small control window (the installed shortcut runs this)
     python.exe  starter.pyw --console [--no-browser]     no window: the console is the server log (start.bat)
@@ -8,9 +8,9 @@
 * Runs only once: when a copy is already running it just opens the browser on that copy's address.
 * Closing the control window (or "結束") stops the server.
 * Data location
-  - installed copy (this file is in <install dir>\\app next to <install dir>\\python) or BOOKMARK_TAGGER_HOME set:
+  - installed copy (this file is in <install dir>\\app next to <install dir>\\python) or TIDYMARKS_HOME set:
     <home>\\data\\app.db, schema.json, llm_settings.json, uploads\\ ; <home>\\logs\\ ; <home>\\run\\starter.json
-    where <home> = BOOKMARK_TAGGER_HOME or %LOCALAPPDATA%\\BookmarkTagger. The tag-definition default
+    where <home> = TIDYMARKS_HOME or %LOCALAPPDATA%\\TidyMarks. The tag-definition default
     data\\schema.example.json ships with the program and seeds <home>\\data\\schema.json on first start.
   - source checkout: exactly like `python run.py` (repo data\\ folder, .env); only run\\ and logs\\ files go to data\\.
   The paths are passed to the app through its normal environment variables (DATABASE, SCHEMA_PATH,
@@ -33,8 +33,8 @@ import urllib.request
 import webbrowser
 from pathlib import Path
 
-APP_ID = "bookmark-tagger"
-APP_NAME = "Bookmark Tagger"
+APP_ID = "tidymarks"
+APP_NAME = "TidyMarks"
 APP = Path(__file__).resolve().parent
 FIRST_PORT = 5000
 CONTROL = "/__starter__"  # ping / stop endpoints handled here, never reach the Flask app
@@ -51,19 +51,19 @@ VERSION = read_version()
 
 
 def is_installed() -> bool:
-    if os.environ.get("BOOKMARK_TAGGER_MODE") == "installed":
+    if os.environ.get("TIDYMARKS_MODE") == "installed":
         return True
     return APP.name.lower() == "app" and (APP.parent / "python" / "python.exe").exists()
 
 
 def home_dir() -> Path | None:
     """Per-user folder of the installed copy (None = source checkout, use the repo's data\\)."""
-    env = os.environ.get("BOOKMARK_TAGGER_HOME", "").strip()
+    env = os.environ.get("TIDYMARKS_HOME", "").strip()
     if env:
         return Path(env).expanduser().resolve()
     if is_installed():
         base = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
-        return Path(base) / "BookmarkTagger"
+        return Path(base) / "TidyMarks"
     return None
 
 
@@ -152,7 +152,7 @@ def stop_running(timeout: float = 15) -> int:
     info = read_run_file()
     port, token = info.get("port"), info.get("token", "")
     if not (isinstance(port, int) and ping(port)):
-        print("Bookmark Tagger is not running.")
+        print("TidyMarks is not running.")
         return 0
     req = urllib.request.Request(f"http://127.0.0.1:{port}{CONTROL}/stop", data=b"", method="POST",
                                  headers={"X-Launcher-Token": token})
@@ -289,7 +289,7 @@ def run_window(server: Server, open_browser: bool) -> int:
     root = tk.Tk()
     root.title(APP_NAME)
     root.resizable(False, False)
-    icon = APP / "packaging" / "bookmark-tagger.ico"
+    icon = APP / "packaging" / "tidymarks.ico"
     if icon.exists():
         try:
             root.iconbitmap(default=str(icon))
@@ -301,7 +301,7 @@ def run_window(server: Server, open_browser: bool) -> int:
     tk.Label(root, textvariable=status, font=("Segoe UI", 10), fg="#4f46e5").pack(anchor="w", **pad)
     tk.Label(root, text=f"資料存在：{DATA}", font=("Segoe UI", 9), fg="#5b5e78",
              wraplength=420, justify="left").pack(anchor="w", pady=(4, 0), **pad)
-    tk.Label(root, text="關閉這個視窗就會結束 Bookmark Tagger。", font=("Segoe UI", 9),
+    tk.Label(root, text="關閉這個視窗就會結束 TidyMarks。", font=("Segoe UI", 9),
              fg="#5b5e78").pack(anchor="w", **pad)
     bar = tk.Frame(root)
     bar.pack(fill="x", pady=12, **pad)
