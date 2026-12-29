@@ -1,5 +1,14 @@
-"""OpenAI-compatible HTTP client: ``local_openai`` (LM Studio / Ollama / llama.cpp) and
-``llmop_http`` (plain /v1 of an LLMOP gateway, local 8781 or <API_LINK>/v1)."""
+"""OpenAI-compatible HTTP client: ``local_openai`` (LM Studio / Ollama / llama.cpp),
+``llmop_http`` (plain /v1 of an LLMOP gateway, local 8781 or <API_LINK>/v1) and the cloud
+services that speak the same protocol: ``openai``, ``gemini`` (Google's OpenAI-compatible
+endpoint) and ``openai_compatible`` (OpenRouter, Groq, DeepSeek, Mistral, any URL).
+
+Per-provider differences (same as ntu_easy_llm's agent.py):
+* OpenAI's newer models reject ``max_tokens`` and a non-default ``temperature``: send
+  ``max_completion_tokens`` and leave temperature out.
+* Gemini lists models as ``models/<id>``: the prefix is stripped.
+* Cloud sources never get embeddings requests (bookmarks are only sent for classification).
+"""
 from __future__ import annotations
 
 import time
@@ -7,6 +16,7 @@ import time
 import requests
 
 from . import errors
+from . import providers as P
 from .base import BaseSourceClient, LLMError, parse_chat_reply
 from .sources import from_legacy_config, normalize, resolve_api_key
 
@@ -60,9 +70,17 @@ class OpenAICompatClient(BaseSourceClient):
                            code="bad_response") from e
 
     # ------------------------------------------------------------------ BaseSourceClient
+    @property
+    def cloud(self) -> bool:
+        return P.get(self.source_type).cloud
+
     def _chat_once(self, messages, temperature, max_tokens):
-        payload = {"messages": messages, "temperature": temperature,
-                   "max_tokens": int(max_tokens), "stream": False}
+        payload = {"messages": messages, "stream": False}
+        if self.source_type == "openai":
+            payload["max_completion_tokens"] = int(max_tokens)
+        else:
+            payload["temperature"] = temperature
+            payload["max_tokens"] = int(max_tokens)
         if self.model:
             payload["model"] = self.model
         elif self.source_type == "llmop_http":
@@ -81,7 +99,14 @@ class OpenAICompatClient(BaseSourceClient):
         out = []
         for m in items:
             if isinstance(m, dict) and m.get("id"):
-                d = {"id": m["id"], "owned_by": m.get("owned_by", "")}
+                mid = str(m["id"])
+                if mid.startswith("models/"):          # Gemini's OpenAI-compatible list
+                    mid = mid[len("models/"):]
+                if not P.is_chat_model(self.source_type, mid):
+                    continue
+                d = {"id": mid, "owned_by": m.get("owned_by", "")}
+                if m.get("display_name") or m.get("name"):
+                    d["display_name"] = str(m.get("display_name") or m.get("name"))
                 ctx = m.get("context_length") or m.get("max_context_length") or m.get("loaded_context_length")
                 d["context_length"] = ctx if isinstance(ctx, int) else None
                 out.append(d)
@@ -95,7 +120,7 @@ class OpenAICompatClient(BaseSourceClient):
         return self._json(r)
 
     def embed(self, texts):
-        if not self._embed_supported or not texts:
+        if self.cloud or not self._embed_supported or not texts:
             return None
         payload = {"input": list(texts)}
         if self.embed_model:

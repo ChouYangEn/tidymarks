@@ -1,11 +1,13 @@
 """Per-user LLM settings edited on /settings, stored in data/llm_settings.json.
 
-The file is local state (gitignored): it may hold an API key typed in the UI for an
-``llmop_http`` source. LLMOP SDK profiles store only the profile name here.
+The file is local state (gitignored): it may hold API keys typed in the UI (``llmop_http``
+and the cloud sources: OpenAI, Claude, Gemini, other compatible services). Keys can instead
+be referenced by environment variable name (``api_key_env``). LLMOP SDK profiles store only
+the profile name here.
 
 Format::
 
-    {"version": 1, "revision": 3, "primary": "<source id>", "auto_fallback": false,
+    {"version": 2, "revision": 3, "primary": "<source id>", "auto_fallback": false,
      "sources": [ {source dict, see app/llm/sources.py}, ... ]}   # list order = fallback order
 
 When the file does not exist the settings are seeded (in memory) from the old environment
@@ -22,7 +24,10 @@ from pathlib import Path
 
 from ..llm import sources as S
 
-VERSION = 1
+VERSION = 2
+# version 1 -> 2: new source types (openai / anthropic / gemini / openai_compatible) and the
+# ``provider`` field (local flavour or compatible-service preset). Old sources keep their
+# type and keys; ``provider`` is inferred from the URL by sources.normalize().
 _lock = threading.RLock()
 
 
@@ -64,6 +69,12 @@ def _normalize(data: dict) -> dict:
         primary = by_name[0] if by_name else (ids[0] if ids else None)
     out = {"version": VERSION, "revision": int(data.get("revision") or 0), "primary": primary,
            "auto_fallback": bool(data.get("auto_fallback", False)), "sources": srcs}
+    try:
+        old_version = int(data.get("version") or VERSION)
+    except (TypeError, ValueError):
+        old_version = VERSION
+    if old_version < VERSION:
+        out["migrated_from"] = old_version
     if data.get("seeded"):
         out["seeded"] = True
     return out
@@ -106,7 +117,8 @@ def merge_incoming(stored: dict, incoming: dict) -> dict:
         elif key in (None, ""):
             src_prev = prev or copy_from  # "複製" a source: carry its key without sending it to the browser
             s["api_key"] = src_prev.get("api_key", "") if src_prev else ""
-        for k in ("api_key_set", "api_key_masked", "api_key_env_present", "effective_model", "type_label"):
+        for k in ("api_key_set", "api_key_masked", "api_key_env_present", "effective_model", "type_label",
+                  "where", "cloud", "company", "privacy_note"):
             s.pop(k, None)
         out_sources.append(s)
     data = {"primary": incoming.get("primary", stored.get("primary")),
@@ -148,6 +160,7 @@ def save(config, data: dict) -> dict:
         data["revision"] = rev + 1
         data.pop("seeded", None)
         data.pop("load_error", None)
+        data.pop("migrated_from", None)
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_name(path.name + ".tmp")
         tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -169,11 +182,22 @@ def find_source(data: dict, name_or_id: str | None = None) -> dict | None:
         next((s for s in srcs if s["name"] == name_or_id), None)
 
 
-def fallback_candidates(data: dict, exclude: list[str] | tuple = ()) -> list[dict]:
-    """Enabled sources marked allow_as_fallback, in list order, minus `exclude` (names or ids)."""
+def fallback_candidates(data: dict, exclude: list[str] | tuple = (), *, automatic_from: str | None = None) -> list[dict]:
+    """Enabled sources marked allow_as_fallback, in list order, minus `exclude` (names or ids).
+
+    ``automatic_from`` (name or id of the failing source) is given for an *automatic* switch:
+    then a cloud source is never chosen after a local / LLMOP one (bookmarks must not leave
+    the machine without the user clicking it). The manual "改用…重跑" buttons list them all.
+    """
+    from ..llm import providers as P
     ex = set(exclude)
-    return [s for s in data.get("sources") or []
-            if s["enabled"] and s["allow_as_fallback"] and s["name"] not in ex and s["id"] not in ex]
+    out = [s for s in data.get("sources") or []
+           if s["enabled"] and s["allow_as_fallback"] and s["name"] not in ex and s["id"] not in ex]
+    if automatic_from is not None:
+        cur = find_source(data, automatic_from)
+        if cur is None or not P.is_cloud(cur):
+            out = [s for s in out if not P.is_cloud(s)]
+    return out
 
 
 def profile_transport(source: dict) -> str | None:

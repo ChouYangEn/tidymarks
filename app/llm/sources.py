@@ -13,6 +13,11 @@ Types (LLMOP INTEGRATION_GUIDE 2.1):
                  $LLMOP_HOME/client/<name>/). Plain or end-to-end encrypted.
   local_openai   LM Studio / Ollama / llama.cpp OpenAI-compatible server on this machine.
   llmop_http     plain OpenAI-compatible HTTP to an LLMOP gateway (local 8781 or <API_LINK>/v1).
+  openai / anthropic / gemini / openai_compatible
+                 cloud services with an API key (app/llm/providers.py has the registry:
+                 preset URL, where to get a key, default model). ``provider`` picks the
+                 sub-preset (OpenRouter, Groq … for openai_compatible; lmstudio / ollama …
+                 for local_openai).
   fake           deterministic test stub (LLM_BACKEND=fake).
 """
 from __future__ import annotations
@@ -23,15 +28,13 @@ import uuid
 from urllib.parse import urlparse
 
 from . import presets
+from . import providers as P
 from .base import DEFAULT_MAX_TOKENS
 
-TYPES = ("llmop_profile", "local_openai", "llmop_http", "fake")
-TYPE_LABELS = {
-    "llmop_profile": "LLMOP 設定檔",
-    "local_openai": "本機 OpenAI 相容（LM Studio／Ollama）",
-    "llmop_http": "LLMOP 閘道（明文 HTTP）",
-    "fake": "測試用（fake）",
-}
+CLOUD_TYPES = ("openai", "anthropic", "gemini", "openai_compatible")
+TYPES = ("llmop_profile", "local_openai", "llmop_http") + CLOUD_TYPES + ("fake",)
+TYPE_LABELS = {t: P.PROVIDERS[t].label for t in TYPES}
+TYPE_LABELS["fake"] = "測試用（fake）"
 SLOTS = ("", "q6", "q8")
 
 LM_STUDIO_URL = "http://127.0.0.1:1234/v1"
@@ -45,8 +48,10 @@ TIMEOUT_PLAIN_TUNNEL_MAX = 100   # Cloudflare cuts non-streaming requests at ~10
 TIMEOUT_E2E = 600
 TIMEOUT_E2E_MAX = 1800
 TIMEOUT_LOCAL_MAX = 3600
+TIMEOUT_CLOUD = 300
+TIMEOUT_CLOUD_MAX = 1800
 
-FIELDS = ("id", "name", "type", "enabled", "base_url", "api_key", "api_key_env", "profile",
+FIELDS = ("id", "name", "type", "provider", "enabled", "base_url", "api_key", "api_key_env", "profile",
           "llmop_home", "model", "model_q6", "model_q8", "active_slot", "timeout", "max_tokens",
           "temperature", "allow_as_fallback")
 SECRET_FIELDS = ("api_key",)
@@ -68,7 +73,7 @@ def effective_timeout(source: dict, transport: str | None = None, plain_tunnel: 
 
 
 def blank_source(type_: str = "local_openai", name: str | None = None) -> dict:
-    src = {"id": new_id(), "name": name or "", "type": type_, "enabled": True,
+    src = {"id": new_id(), "name": name or "", "type": type_, "provider": "", "enabled": True,
            "base_url": "", "api_key": "", "api_key_env": "", "profile": "", "llmop_home": "",
            "model": "", "model_q6": "", "model_q8": "", "active_slot": "",
            "timeout": None, "max_tokens": DEFAULT_MAX_TOKENS, "temperature": 0.0,
@@ -83,6 +88,12 @@ def blank_source(type_: str = "local_openai", name: str | None = None) -> dict:
         src["name"] = name or "LLMOP"
     elif type_ == "fake":
         src["name"] = name or "fake"
+    elif type_ in CLOUD_TYPES:
+        prov = P.PROVIDERS[type_]
+        src["base_url"] = prov.base_url
+        src["name"] = name or prov.label
+        src["model"] = prov.default_model
+    src["provider"] = P.infer_provider(src)
     src["timeout"] = None if type_ == "llmop_profile" else default_timeout(src)
     return src
 
@@ -118,6 +129,8 @@ def default_timeout(source: dict, transport: str | None = None) -> int:
     if t == "llmop_profile":
         tr = transport or source.get("_transport")
         return TIMEOUT_PLAIN_TUNNEL if tr == "plain" else TIMEOUT_E2E
+    if t in CLOUD_TYPES:
+        return TIMEOUT_CLOUD
     return TIMEOUT_LOCAL
 
 
@@ -128,6 +141,8 @@ def max_timeout(source: dict, transport: str | None = None) -> int:
     if t == "llmop_profile":
         tr = transport or source.get("_transport")
         return TIMEOUT_PLAIN_TUNNEL_MAX if tr == "plain" else TIMEOUT_E2E_MAX
+    if t in CLOUD_TYPES:
+        return TIMEOUT_CLOUD_MAX
     return TIMEOUT_LOCAL_MAX
 
 
@@ -148,11 +163,14 @@ def resolve_api_key(source: dict) -> str:
 
 
 def mask_secret(value: str) -> str:
+    """Never the whole key: at most the first 8 characters of an sk- key and the last 4."""
     v = value or ""
     if not v:
         return ""
     if len(v) <= 8:
         return "••••"
+    if len(v) <= 16:
+        return f"••••{v[-2:]}"
     return f"{v[:8]}…{v[-4:]}" if v.startswith("sk-") else f"••••{v[-4:]}"
 
 
@@ -166,6 +184,11 @@ def public_view(source: dict) -> dict:
     out["api_key_env_present"] = bool(env and os.environ.get(env))
     out["effective_model"] = effective_model(source)
     out["type_label"] = TYPE_LABELS.get(source.get("type"), source.get("type"))
+    prov = P.get(source.get("type") or "")
+    out["where"] = prov.where
+    out["cloud"] = prov.cloud
+    out["company"] = P.company(source)
+    out["privacy_note"] = P.PRIVACY_NOTE if prov.cloud else ""
     return out
 
 
@@ -191,7 +214,7 @@ def normalize(raw: dict) -> dict:
     for k in FIELDS:
         if k in raw and raw[k] is not None:
             src[k] = raw[k]
-    for k in ("name", "base_url", "api_key", "api_key_env", "profile", "llmop_home", "model",
+    for k in ("name", "provider", "base_url", "api_key", "api_key_env", "profile", "llmop_home", "model",
               "model_q6", "model_q8"):
         src[k] = str(src.get(k) or "").strip()
     src["id"] = str(src.get("id") or "").strip() or new_id()
@@ -200,6 +223,11 @@ def normalize(raw: dict) -> dict:
     src["enabled"] = _bool(src.get("enabled"), True)
     src["allow_as_fallback"] = _bool(src.get("allow_as_fallback"), False)
     src["active_slot"] = src.get("active_slot") if src.get("active_slot") in SLOTS else ""
+    src["provider"] = str(raw.get("provider") or "").strip()
+    if t == "openai_compatible" and src["provider"] not in P.COMPAT_PRESETS:
+        src["provider"] = ""
+    if t != "openai_compatible" or src["provider"] in ("", "custom"):
+        src["provider"] = P.infer_provider(src)
     if not had_timeout:
         src["timeout"] = default_timeout(src)
     for k, conv, dflt in (("timeout", float, default_timeout(src)),
@@ -241,6 +269,15 @@ def validate(src: dict, transport: str | None = None) -> list[str]:
             errs.append(f"{label}：埠號不對")
             port = None
         del port
+    if t in CLOUD_TYPES:
+        url = src.get("base_url") or ""
+        if not _URL_RE.match(url):
+            errs.append(f"{label}：服務網址格式不對（要像 https://api.example.com/v1）")
+        prov = P.get(t)
+        if prov.key == "required" and t != "anthropic" and not (src.get("api_key") or src.get("api_key_env")):
+            errs.append(f"{label}：請貼上 API 金鑰（{prov.label}）")
+        if not (src.get("model") or "").strip():
+            errs.append(f"{label}：請選一個模型")
     if t == "llmop_profile":
         prof = src.get("profile") or ""
         if not prof:

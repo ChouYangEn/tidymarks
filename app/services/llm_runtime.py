@@ -6,6 +6,8 @@
   the client starts with the source's measured tokens/second.
 * ``source_stats(db_path)``: per-source numbers for the settings page.
 * ``connection_test(config, source, send)``: the five-step test of INTEGRATION_GUIDE 2.8.
+* ``ask(config, source, question)``: 「試問一句」 - one real question, the answer, the time
+  taken and a plain-words status (可以用／金鑰錯誤／連不上／模型名稱不對 …).
 """
 from __future__ import annotations
 
@@ -13,8 +15,10 @@ import time
 
 from .. import db as dbmod
 from ..llm import get_llm_client
+from ..llm import providers as P
 from ..llm import sources as S
-from ..llm.base import DEFAULT_TOKENS_PER_SECOND, LLMError
+from ..llm.base import DEFAULT_TOKENS_PER_SECOND, LLMError, visible_text
+from ..llm.errors import plain_status
 from . import llm_settings
 
 TOKS_WINDOW = 20  # rolling average over the last N successful calls
@@ -176,7 +180,7 @@ def connection_test(config, source=None, *, send: bool = False) -> dict:
                 models = client.list_models()
             else:
                 models = client.list_models()
-            add(2, "pass", "連得到伺服器" + ("，API 連結沒有換" if t != "local_openai" and t != "fake" else ""))
+            add(2, "pass", "連得到伺服器" + ("，API 連結沒有換" if t in ("llmop_http", "llmop_profile") else ""))
         except LLMError as e:
             if e.kind_hint == "link_changed":
                 msg = ("API 連結換了：請向服務提供者拿新連結，" +
@@ -192,6 +196,9 @@ def connection_test(config, source=None, *, send: bool = False) -> dict:
         # 3 key valid
         if t in ("local_openai", "fake"):
             add(3, "skip", "本機伺服器不用 key")
+        elif t in S.CLOUD_TYPES:
+            add(3, "pass", "金鑰可以用（上一步列模型時已經用金鑰登入；少數服務如 OpenRouter 的模型清單不用金鑰，"
+                           "要到第 5 步才確定）")
         elif t == "llmop_http" and not S.resolve_api_key(src) and S.is_local_url(src.get("base_url", "")):
             add(3, "skip", "本機閘道免 key（server.local_keyless）")
         else:
@@ -223,6 +230,8 @@ def connection_test(config, source=None, *, send: bool = False) -> dict:
                 add(4, "fail", "解密端不在線或沒有模型，請通知服務提供者")
             elif t == "local_openai":
                 add(4, "fail", "伺服器上沒有載入任何模型：請在 LM Studio 載入模型（或 ollama pull）")
+            elif t in S.CLOUD_TYPES:
+                add(4, "fail", "這個服務沒有列出任何可以聊天的模型；請直接在「模型」欄打模型名稱")
             else:
                 add(4, "fail", "伺服器沒有列出任何模型，請通知服務提供者")
             return result
@@ -266,4 +275,41 @@ def _ping(client):
         from ..llm.base import ChatResult
         t0 = time.monotonic()
         return ChatResult(client.complete("ping") or "", "stop", None, None, time.monotonic() - t0)
-    return client._timed_chat([{"role": "user", "content": "ping"}], 0.0, 1)
+    # cloud models think first; 1 token can be rejected or wasted, 16 is still a tiny cost
+    tokens = 16 if getattr(client, "source_type", "") in S.CLOUD_TYPES else 1
+    return client._timed_chat([{"role": "user", "content": "ping"}], 0.0, tokens)
+
+
+# ---------------------------------------------------------------------- 試問一句
+ASK_SYSTEM = "請用繁體中文簡短回答（三句以內）。"
+ASK_DEFAULT = "用一句話介紹你自己，並說出你是哪個模型。"
+ASK_MAX_CHARS = 2000
+
+
+def ask(config, source=None, question: str = "") -> dict:
+    """Send one question to a source; never raises for LLM failures.
+
+    -> {ok, answer, seconds, source, model, cloud, company, status, label, hint, detail}
+    ``detail`` (raw message, kind_hint, code, HTTP status) is for the 技術細節 fold.
+    """
+    q = (question or "").strip()[:ASK_MAX_CHARS] or ASK_DEFAULT
+    out = {"ok": False, "answer": "", "seconds": None, "question": q, "source": None, "model": "",
+           "cloud": False, "company": "", "detail": None}
+    client = None
+    t0 = time.monotonic()
+    try:
+        client, src = build_client(config, source)
+        out.update(source=src["name"], model=S.effective_model(src), cloud=P.is_cloud(src),
+                   company=P.company(src))
+        text = client.complete(q, system=ASK_SYSTEM)
+        out["answer"] = visible_text(text) or (text or "").strip()
+        out["ok"] = True
+        out.update(plain_status(None))
+    except LLMError as e:
+        out.update(plain_status(e))
+        out["detail"] = {"message": e.message or str(e), "kind_hint": e.kind_hint, "code": e.code,
+                         "status": e.status}
+    finally:
+        out["seconds"] = round(time.monotonic() - t0, 2)
+        close_client(client)
+    return out

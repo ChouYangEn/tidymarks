@@ -1,8 +1,10 @@
 """/settings page (LLM 設定) and /api/llm/* endpoints."""
 from flask import Blueprint, current_app, jsonify, render_template, request
 
+from ..llm import providers as P
 from ..llm import sources as S
 from ..llm.base import LLMError
+from ..llm.errors import plain_status
 from ..services import llm_runtime, llm_settings
 
 bp = Blueprint("settings", __name__)
@@ -37,10 +39,12 @@ def _payload():
     return {
         "settings": llm_settings.public(data),
         "types": [{"type": t, "label": S.TYPE_LABELS[t]} for t in S.TYPES if t != "fake"],
+        "catalog": P.catalog(),
         "defaults": {"max_tokens": 8192, "timeouts": {
             "local": S.TIMEOUT_LOCAL, "plain_tunnel": S.TIMEOUT_PLAIN_TUNNEL,
             "plain_tunnel_max": S.TIMEOUT_PLAIN_TUNNEL_MAX, "e2e": S.TIMEOUT_E2E,
-            "e2e_max": S.TIMEOUT_E2E_MAX, "local_max": S.TIMEOUT_LOCAL_MAX},
+            "e2e_max": S.TIMEOUT_E2E_MAX, "local_max": S.TIMEOUT_LOCAL_MAX,
+            "cloud": S.TIMEOUT_CLOUD, "cloud_max": S.TIMEOUT_CLOUD_MAX},
             "urls": {"lmstudio": S.LM_STUDIO_URL, "ollama": S.OLLAMA_URL, "llmop_local": S.LLMOP_LOCAL_URL}},
         "sdk": _sdk_info(),
         "stats": llm_runtime.source_stats(_cfg()["DATABASE"]),
@@ -105,6 +109,8 @@ def llm_test():
     res = llm_runtime.connection_test(_cfg(), src, send=send)
     failed = next((s for s in res["steps"] if s["status"] == "fail"), None)
     res["error"] = f"第 {failed['n']} 步「{failed['name']}」沒過：{failed['message']}" if failed else None
+    res.update(plain_status(LLMError(failed["message"], kind_hint=failed.get("kind_hint"), code=failed.get("code"))
+                            if failed else None))
     res["type"] = src["type"]
     return jsonify(res)
 
@@ -124,23 +130,43 @@ def llm_models():
     body = request.get_json(silent=True) or {} if request.method == "POST" else {}
     source = body.get("source") if request.method == "POST" else request.args.get("source")
     try:
-        client, src = llm_runtime.build_client(_cfg(), llm_runtime.resolve_source(_cfg(), source), log=False)
+        resolved = llm_runtime.resolve_source(_cfg(), source)
+        client, src = llm_runtime.build_client(_cfg(), resolved, log=False)
     except LLMError as e:
-        return jsonify(ok=False, error=e.message, kind_hint=e.kind_hint, models=[], ids=[]), 502
+        return jsonify(ok=False, error=e.message, kind_hint=e.kind_hint, code=e.code, models=[], ids=[],
+                       **plain_status(e)), 502
     info = {"source": src["name"], "type": src["type"], "model": S.effective_model(src),
             "base_url": (f"profile:{src['profile']}" if src["type"] == "llmop_profile" else src["base_url"]),
-            "llmop_init": _llmop_init(src)}
+            "llmop_init": _llmop_init(src), "preset_ids": P.preset_models(src)}
     try:
         lister = getattr(client, "list_models", None)
         models = lister() if lister else []
     except LLMError as e:
         return jsonify(ok=False, error=e.message, kind_hint=e.kind_hint, code=e.code,
-                       models=[], ids=[], **info), 502
+                       models=[], ids=[], **plain_status(e), **info), 502
     finally:
         llm_runtime.close_client(client)
     ids = [m["id"] for m in models]
     return jsonify(ok=True, models=models, ids=ids,
                    configured_model_found=(info["model"] in ids) if ids and info["model"] else None, **info)
+
+
+@bp.post("/api/llm/ask")
+def llm_ask():
+    """「試問一句」: POST {source: name|id|source dict (unsaved form), question} -> answer + seconds."""
+    body = request.get_json(silent=True) or {}
+    question = body.get("question") or ""
+    if not isinstance(question, str):
+        return jsonify(ok=False, error="question 要是文字"), 400
+    if len(question) > llm_runtime.ASK_MAX_CHARS:
+        return jsonify(ok=False, error=f"問題太長（最多 {llm_runtime.ASK_MAX_CHARS} 字）"), 400
+    res = llm_runtime.ask(_cfg(), body.get("source"), question)
+    return jsonify(res)
+
+
+@bp.get("/api/llm/providers")
+def llm_providers():
+    return jsonify(P.catalog())
 
 
 @bp.get("/api/llm/profiles")

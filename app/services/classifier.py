@@ -168,6 +168,15 @@ def parse_answer(text, dimension):
     return v, conf
 
 
+def answer_schema(dimension) -> dict:
+    """JSON schema of the answer, for sources with structured output (Claude)."""
+    names = _cat_names(dimension)
+    item = {"type": "string", "enum": names} if names else {"type": "string"}
+    value = {"type": "array", "items": item} if dimension.get("multi") else item
+    return {"type": "object", "properties": {"value": value, "confidence": {"type": "number"}},
+            "required": ["value", "confidence"], "additionalProperties": False}
+
+
 def classify(client, dimension, bookmark, page_summary=None, *, raise_errors=False):
     """Ask the LLM. Returns (value, confidence) or (None, None).
     LLM errors propagate when raise_errors=True (used by the job runner)."""
@@ -176,7 +185,8 @@ def classify(client, dimension, bookmark, page_summary=None, *, raise_errors=Fal
     try:
         # No max_tokens here: the client uses its source's setting (default 8192) because
         # thinking models spend 1500-3500 tokens before answering (INTEGRATION_GUIDE 2.2).
-        text = client.complete(prompt, system=SYSTEM_PROMPT, temperature=0.0)
+        kw = {"json_schema": answer_schema(dimension)} if getattr(client, "supports_json_schema", False) else {}
+        text = client.complete(prompt, system=SYSTEM_PROMPT, temperature=0.0, **kw)
     except LLMError:
         if raise_errors:
             raise

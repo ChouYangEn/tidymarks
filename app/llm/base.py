@@ -123,6 +123,9 @@ class BaseSourceClient:
     call_logger: Callable[[dict], None] | None = None
     on_retry: Callable[[int, int], None] | None = None
     tokens_per_second: float = DEFAULT_TOKENS_PER_SECOND
+    #: True when the source can be given a JSON schema for the answer (complete(json_schema=...)).
+    supports_json_schema: bool = False
+    _json_schema: dict | None = None
 
     # -- config helpers
     @property
@@ -151,7 +154,15 @@ class BaseSourceClient:
         return is_plain_via_tunnel(self.source, transport=getattr(self, "transport_hint", None))
 
     # -- public
-    def complete(self, prompt, *, system=None, temperature=None, max_tokens=None):
+    def complete(self, prompt, *, system=None, temperature=None, max_tokens=None, json_schema=None):
+        """``json_schema``: optional schema for the reply (used only when supports_json_schema)."""
+        self._json_schema = json_schema if self.supports_json_schema else None
+        try:
+            return self._complete(prompt, system=system, temperature=temperature, max_tokens=max_tokens)
+        finally:
+            self._json_schema = None
+
+    def _complete(self, prompt, *, system=None, temperature=None, max_tokens=None):
         messages = []
         if system:
             messages.append({"role": "system", "content": system})

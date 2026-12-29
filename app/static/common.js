@@ -46,6 +46,9 @@ function jobFailureBox(job, onNewJob) {
     b.className = "btn-sm " + (cls || "");
     b.textContent = label;
     b.addEventListener("click", async () => {
+      const cloud = source && (job.fallback_cloud || {})[source];
+      if (cloud !== undefined && cloud !== null &&
+          !confirm(`「${source}」是雲端服務：書籤的網址和標題會送到 ${cloud || "該公司"} 分類。確定要改用它重跑？`)) return;
       row.querySelectorAll("button").forEach((x) => (x.disabled = true));
       try {
         const r = await api(`/api/jobs/${job.id}/retry`, { method: "POST", body: source ? { source } : {} });

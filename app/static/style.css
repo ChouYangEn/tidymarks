@@ -673,6 +673,26 @@ ul.tight { margin: 4px 0 0; padding-left: 18px; }
 #btn-save-settings.pulse, #btn-save.pulse { box-shadow: var(--ring); }
 .form-save-hint { margin: 0 0 var(--s2); }
 @media (max-width: 700px) { .test-steps li { grid-template-columns: 20px 1fr; } .test-steps .step-msg { grid-column: 2; } }
+/* provider picker + 試問一句 + folds */
+.provider-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: var(--s3); }
+.provider-card { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; height: auto; padding: var(--s3); text-align: left; white-space: normal; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); line-height: 1.45; }
+.provider-card:hover { border-color: var(--accent); background: var(--accent-soft); }
+.ask-current { margin: 0 0 var(--s3); display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.ask-form { display: grid; grid-template-columns: minmax(180px, 260px) 1fr auto; gap: var(--s3); align-items: end; }
+.ask-form textarea, .ask-form select { width: 100%; }
+.ask-form textarea { resize: vertical; min-height: 38px; font: inherit; }
+.ask-result { margin-top: var(--s3); padding: var(--s3); border-radius: var(--radius); border: 1px solid var(--border); display: flex; flex-direction: column; gap: var(--s2); }
+.ask-result.is-ok { background: var(--ok-soft); border-color: transparent; }
+.ask-result.is-fail { background: var(--danger-soft); border-color: transparent; }
+.ask-answer { white-space: pre-wrap; overflow-wrap: anywhere; }
+.ask-result details pre, .src-fold pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 4px 0 0; }
+.src-fold > summary { font-size: 13px; font-weight: 600; color: var(--text-2); }
+.src-fold[open] > summary { margin-bottom: var(--s3); }
+.link-btn { height: auto; padding: 0 2px; color: var(--accent-text); font-weight: 500; text-decoration: underline; }
+.adv-card > summary { font-size: 14px; }
+.form-grid .field input[type=checkbox] { width: auto; }
+.field label.small { display: inline-flex; align-items: center; gap: 6px; font-weight: 400; }
+@media (max-width: 700px) { .ask-form { grid-template-columns: 1fr; } }
 
 /* job failure box (table + schema pages) */
 .job-failure { margin: var(--s2) 0 var(--s3); }

@@ -45,7 +45,9 @@ app/llm/
     base.py                LLMClient interface, LLMError(kind_hint…), empty-reply ladder for thinking models
     errors.py              HTTP / requests / llmop SdkError -> LLMError with kind_hint (INTEGRATION_GUIDE 2.5)
     sources.py             source dict schema, defaults (timeouts per kind), validation, legacy env conversion
-    openai_compat.py       local_openai + llmop_http: OpenAI-compatible HTTP
+    providers.py           provider registry (local, LLMOP, OpenAI, Claude, Gemini, compatible services): URLs, key help, default models
+    openai_compat.py       local_openai + llmop_http + openai/gemini/openai_compatible: OpenAI-compatible HTTP
+    anthropic_client.py    anthropic: Claude through the official anthropic SDK (structured output, refusal, typed errors)
     llmop_adapter.py       llmop_profile: llmop.sdk Client.from_profile (per job; re-create on link_changed)
     presets.py             legacy LM Studio / Ollama presets (seeding)
     __init__.py            get_llm_client(source_dict | legacy_config) factory

@@ -17,7 +17,9 @@ LLM failure policy (LLMOP INTEGRATION_GUIDE 2.5 / 2.6), by ``LLMError.kind_hint`
 A stopped job keeps ``failure`` (JSON) and its unfinished items: the UI offers "重試" and
 "改用<備援來源>重跑" (POST /api/jobs/<id>/retry), which resume. The job never switches
 source silently; with ``auto_fallback`` on it switches to the next ``allow_as_fallback``
-source automatically, except for ``trust`` errors, and says so in ``note``.
+source automatically, except for ``trust`` errors, and says so in ``note``. An automatic
+switch never goes from a local / LLMOP source to a cloud one (bookmarks would leave the
+machine); the manual button still offers it.
 """
 import json
 import queue
@@ -393,7 +395,8 @@ def _run_job(job_id, config, params, client=None):
                 e = stop.err
                 nxt = None
                 if own_client and settings.get("auto_fallback") and e.kind_hint != "trust":
-                    for cand in llm_settings.fallback_candidates(settings, exclude=tried):
+                    for cand in llm_settings.fallback_candidates(settings, exclude=tried,
+                                                                 automatic_from=src_name or ""):
                         tried.append(cand["name"])
                         try:
                             new_client, new_src = llm_runtime.build_client(config, cand["id"])

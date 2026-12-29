@@ -63,7 +63,11 @@ def _with_options(job):
     if job and job.get("status") == "failed" and job.get("failure"):
         settings = llm_settings.load(current_app.config)
         used = job.get("source") or (job.get("failure") or {}).get("source") or ""
-        job["fallback_options"] = [s["name"] for s in llm_settings.fallback_candidates(settings, [used])]
+        from ..llm import providers as P
+        cands = llm_settings.fallback_candidates(settings, [used])
+        job["fallback_options"] = [s["name"] for s in cands]
+        # cloud choices get a confirm() in the browser (bookmarks would leave this machine)
+        job["fallback_cloud"] = {s["name"]: P.company(s) for s in cands if P.is_cloud(s)}
         job["can_retry"] = True
     return job
 

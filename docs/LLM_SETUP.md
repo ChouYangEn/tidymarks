@@ -1,11 +1,41 @@
-# LLM 設定
+# LLM 設定（AI 模型設定）
 
-AI 分類要一個 LLM。**請直接在網頁上設定：導覽列「LLM 設定」（`/settings`）**。存檔後立刻生效，下一個工作就用新設定，不用重開程式。
+## 先看這段：給一般使用者
 
-設定存在 `data/llm_settings.json`（可用 `LLM_SETTINGS_PATH` 改位置）。這個檔是**這台電腦自己的狀態**，已列在 `.gitignore`，不會進 repo。
-第一次執行、這個檔還不存在時，頁面會用舊的環境變數／`.env`（`LLM_BACKEND`、`LLM_*`、`LLMOP_*`）帶入初始值，按一次「儲存設定」之後就以網頁為準。
+AI 分類要一個「模型」。打開導覽列 **「LLM 設定」**（`/settings`），照這樣做：
+
+1. 按 **「＋ 新增模型」**，選一家：
+   | 選項 | 書籤會送到哪裡 | 要準備什麼 |
+   |---|---|---|
+   | **這台電腦（LM Studio／Ollama）** | 不離開這台電腦 | 先開好 LM Studio（按 Start Server）或 Ollama |
+   | **OpenAI（ChatGPT）** | OpenAI | API 金鑰（[platform.openai.com/api-keys](https://platform.openai.com/api-keys)） |
+   | **Anthropic Claude** | Anthropic | API 金鑰（[platform.claude.com/settings/keys](https://platform.claude.com/settings/keys)） |
+   | **Google Gemini** | Google | API 金鑰（[aistudio.google.com/apikey](https://aistudio.google.com/apikey)，可免費申請、有用量限制） |
+   | **其他相容服務** | 你選的服務 | OpenRouter、Groq、DeepSeek、Mistral 已經填好網址，只要金鑰；或自己填網址 |
+   | **LLMOP 設定檔／閘道** | 你或朋友架的 LLMOP | 見下面第 3 節 |
+2. 雲端服務：把金鑰貼進「API 金鑰」（不知道去哪拿，按旁邊的 **「怎麼拿到金鑰？」**）。
+3. 按 **「取得模型清單」**，從下拉選一個模型（也可以直接打名字）。
+4. 在最上面的 **「試問一句」** 選這個模型、按「試問一句」：看得到回答和花了幾秒，就是 **「可以用」**。
+   不行的話會用白話告訴你原因：**金鑰錯誤**、**連不上**、**模型名稱不對**、**額度用完或太頻繁**……真正的錯誤訊息收在「技術細節」。
+5. 在要用的那張卡片按 **「用它分類」**，再按右上角 **「儲存設定」**。
+
+要知道的事：
+
+- **隱私**：選雲端服務時，書籤的網址和標題會送到該公司分類。只想讓書籤留在自己電腦，就用「這台電腦」。
+- 程式**不會自己**從這台電腦的模型換成雲端服務：就算打開「失敗時自動改用備用」，也只會換到別的本機／LLMOP 模型；
+  要改用雲端，一定是你自己按的（而且會再問一次）。
+- **金鑰**只存在這台電腦的設定檔（`data/llm_settings.json`，不會上傳、不進 git），畫面上只顯示頭尾幾個字。
+  也可以在「進階」改填環境變數名稱，設定檔就只記名字。
+- 雲端服務按用量收費；分類幾千筆書籤前，先用「試問一句」確認，再挑便宜一點的模型（例如 `gpt-5-mini`、`claude-haiku-5-5`、`gemini-2.5-flash`）。
+- 每張卡片的 **「進階」** 有：備用順序、逾時、max_tokens、本機模型的 Q6／Q8 切換；**「技術細節」** 有五步連線測試和呼叫紀錄。
 
 ---
+
+以下是技術細節。
+
+設定存在 `data/llm_settings.json`（可用 `LLM_SETTINGS_PATH` 改位置），**這台電腦自己的狀態**，已列在 `.gitignore`。
+第一次執行、這個檔還不存在時，頁面會用舊的環境變數／`.env`（`LLM_BACKEND`、`LLM_*`、`LLMOP_*`）帶入初始值，按一次「儲存設定」之後就以網頁為準。
+存檔後立刻生效，下一個工作就用新設定，不用重開程式。
 
 ## 1. 來源（sources）
 
@@ -15,10 +45,14 @@ AI 分類要一個 LLM。**請直接在網頁上設定：導覽列「LLM 設定�
 - **清單順序＝備援順序**（↑↓ 調整）。勾「可當備援」的來源，才會出現在失敗時的「改用＜來源＞重跑」按鈕上，也才會被自動備援使用。
 - 「失敗時自動改用備援來源」預設**關閉（問過才換）**。見第 6 節。
 
-三種來源：
+來源類型（`type`，登記在 `app/llm/providers.py`，畫面上的「新增模型」就是這張表）：
 
 | 類型 | 用在 | 本專案存什麼 |
 |---|---|---|
+| **openai** | OpenAI，`https://api.openai.com/v1` | 金鑰（或環境變數名稱）＋模型 |
+| **anthropic** | Anthropic Claude，官方 `anthropic` SDK | 金鑰（可留空：改用 `ANTHROPIC_API_KEY` 或 `ant auth login`）＋模型 |
+| **gemini** | Google Gemini 的 OpenAI 相容端點 `https://generativelanguage.googleapis.com/v1beta/openai` | 金鑰＋模型 |
+| **openai_compatible** | OpenRouter／Groq／DeepSeek／Mistral（`provider` 選預設網址）或自填網址 | 網址＋金鑰＋模型 |
 | **LLMOP 設定檔**（建議用於 LLMOP） | 用 `llmop` SDK 設定檔連 LLMOP（明文或加密） | 只有**設定檔名稱**（key 在 `$LLMOP_HOME/client/<名稱>/`） |
 | **本機 LM Studio／Ollama** | 同一台電腦上的 OpenAI 相容伺服器（LM Studio、Ollama、llama.cpp） | 網址（＋選填 key） |
 | **LLMOP 閘道（明文 HTTP）** | 沒裝 `llmop` 套件、或用本機閘道 `127.0.0.1:8781` | 網址＋key（key 只存在本機設定檔，畫面只顯示遮罩；也可改從環境變數讀） |
@@ -27,7 +61,7 @@ AI 分類要一個 LLM。**請直接在網頁上設定：導覽列「LLM 設定�
 
 | 欄位 | 說明 |
 |---|---|
-| 主要模型 | 可以打字，或按「從伺服器載入模型清單」點選（有 `context_length` 會一起顯示）。留空＝由伺服器決定（LM Studio 用目前載入的模型） |
+| 主要模型 | 可以打字，或按「取得模型清單」點選（有 `context_length` 會一起顯示）。留空＝由伺服器決定（LM Studio 用目前載入的模型） |
 | Q6 模型／Q8 模型 | 選填。填了之後卡片上出現「主要模型｜Q6｜Q8」切換鈕，一鍵換量化（立刻存檔）。名稱照伺服器清單上的 id 填 |
 | 逾時（秒） | 每個來源各一個值，見第 4 節 |
 | max_tokens | 預設 **8192**，見第 5 節 |
@@ -36,13 +70,37 @@ AI 分類要一個 LLM。**請直接在網頁上設定：導覽列「LLM 設定�
 
 ---
 
+### 1.1 雲端服務（技術）
+
+- 對應 ntu_easy_llm 0.6 設定檔的 `source`：`remote/api_key/openai`、`remote/api_key/anthropic`、`remote/api_key/gemini`、
+  `remote/api_key/openai_compatible`；本機是 `local/lmstudio` 等。`api_key_env` 的意思也一樣（只記環境變數名稱）。
+- **OpenAI**：送 `max_completion_tokens`、不送 `temperature`（新模型不接受）。模型清單會濾掉 embedding／語音／圖片模型。
+- **Gemini**：走同一個 OpenAI 相容 client；模型清單的 `models/` 前綴會去掉。錯誤（金鑰錯誤是 HTTP 400）照訊息分類。
+- **Claude**：`anthropic.Anthropic(api_key=...)` → `client.messages.create(model, max_tokens, system, messages)`。
+  不送 `temperature`／`top_p`／`top_k`、不送 `thinking`（新模型關不掉思考），用 `output_config={"effort": "low"}` 控制成本；
+  分類時加 `output_config.format`（JSON schema，分類名稱用 enum）。模型不接受 `output_config` 時自動不帶它再送一次。
+  回答只取 `text` 區塊；`stop_reason == "refusal"` → 錯誤 `refusal`（那一筆跳過，工作繼續）。重試交給 SDK（預設 2 次）。
+  預設模型 `claude-opus-5-5`（另有 `claude-sonnet-5-5`、`claude-haiku-5-5`）；清單來自 `client.models.list()`。
+- 雲端來源**不會**送 embedding 請求（分群的「LLM embedding」只用本機／LLMOP）。
+- 預設逾時 300 秒（最多 1800）。
+- 自動備援不會從本機／LLMOP 換到雲端；工作失敗時的「改用＜雲端＞重跑」按鈕會先 `confirm()`。
+- 設定檔 `version` 2：舊的 version 1 會自動升級（加上 `provider` 欄位，從網址推斷），來源與金鑰原樣保留。
+
+### 1.2 試問一句（API）
+
+`POST /api/llm/ask {"source": <名稱｜id｜未存檔的來源物件>, "question": "..."}` →
+`{ok, answer, seconds, source, model, cloud, company, status, label, hint, detail}`。
+`status`／`label`：`ok` 可以用、`auth` 金鑰錯誤、`no_key` 還沒填金鑰、`offline` 連不上、`model` 模型名稱不對、
+`quota` 額度用完或太頻繁、`timeout` 回答太久、`refused` 模型拒絕回答、`link`、`trust`、`error`。`detail` 是原始錯誤（給技術細節）。
+`GET /api/llm/providers` 回傳供應商清單（網址、拿金鑰的連結、預設模型）。
+
 ## 2. LM Studio（本機）
 
 1. LM Studio 載入模型（例如 Qwen3 的 Q6_K 或 Q8_0），到 **Developer → Server** 按 Start Server。
-2. 「LLM 設定」→「＋ 本機 LM Studio／Ollama」→ 按「LM Studio」預設（`http://127.0.0.1:1234/v1`）。
+2. 「LLM 設定」→「＋ 新增模型」→「這台電腦（LM Studio／Ollama）」→ 按「LM Studio」預設（`http://127.0.0.1:1234/v1`）。
    **埠號以 LM Studio 畫面為準**：畫面上不是 1234 就改成畫面上的數字（網址要以 `/v1` 結尾）。
-3. 按「從伺服器載入模型清單」，點你要的模型；Q6、Q8 各填一個 id，之後就能在卡片上切換。
-4. 按「測試連線」→「儲存設定」。
+3. 按「取得模型清單」，點你要的模型；Q6、Q8 各填一個 id，之後就能在卡片上切換。
+4. 按「試問一句」（或「技術細節」裡的五步連線測試）→「儲存設定」。
 
 測試第 2 步顯示「連不到 http://127.0.0.1:1234/v1。請確認 LM Studio／Ollama 已啟動並開啟 Server，且埠號與畫面上顯示的一致」
 就是 Server 沒開或埠號不對。
@@ -75,7 +133,7 @@ llmop client prepare --profile home
 llmop client add --profile home --api-link <API_LINK> --fingerprint <指紋> --test
 ```
 
-然後「LLM 設定」→「＋ LLMOP 設定檔（建議）」→ 下拉選 `home`（旁邊會標明文／加密）→ 測試連線 → 儲存。
+然後「LLM 設定」→「＋ 新增模型」→「LLMOP 設定檔」→ 下拉選 `home`（旁邊會標加密／不加密）→ 試問一句 → 儲存。
 
 - 設定檔放在 `$LLMOP_HOME/client/<名稱>/`（沒設 `LLMOP_HOME` 時是家目錄下的 `.llmop`）。本程式用別的使用者執行（例如 Windows 服務）會找不到設定檔
   （`profile_not_found`），這時在來源的「LLMOP_HOME」欄填設定檔所在的資料夾。
@@ -161,7 +219,7 @@ API：`POST /api/jobs/classify {"source": "<來源名稱>"}` 指定來源；`POS
 
 ## 7. 連線測試
 
-每張來源卡片的「測試連線」照順序做五步，前一步沒過就停，並說是哪一步：
+每張卡片「技術細節」裡的「五步連線測試」照順序做五步，前一步沒過就停，並說是哪一步：
 
 1. **設定檔存在**（只有設定檔來源）
 2. **連得到、連結沒換**（`/v1/models` 或 `client.models()`）

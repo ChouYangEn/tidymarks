@@ -1,5 +1,6 @@
 flask>=3.0
 requests>=2.31
+anthropic>=2.0        # Claude (official SDK); other cloud services use plain HTTP via requests
 beautifulsoup4>=4.12
 numpy>=1.26
 scikit-learn>=1.4

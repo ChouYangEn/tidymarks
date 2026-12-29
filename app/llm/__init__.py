@@ -1,4 +1,4 @@
-from . import presets
+from . import presets, providers
 from .base import FakeLLMClient, LLMCallError, LLMClient, LLMConnectionError, LLMError
 
 
@@ -31,9 +31,13 @@ def get_llm_client(source_or_config, **kw) -> LLMClient:
     if t == "llmop_profile":
         from .llmop_adapter import LLMOPProfileClient
         return LLMOPProfileClient(src, **kw)
+    if t == "anthropic":
+        from .anthropic_client import AnthropicClient
+        return AnthropicClient(src, **kw)
+    # local_openai, llmop_http, openai, gemini, openai_compatible (see app/llm/providers.py)
     from .openai_compat import OpenAICompatClient
     return OpenAICompatClient(src, **kw)
 
 
 __all__ = ["get_llm_client", "LLMClient", "LLMError", "LLMCallError", "LLMConnectionError",
-           "FakeLLMClient", "presets"]
+           "FakeLLMClient", "presets", "providers"]

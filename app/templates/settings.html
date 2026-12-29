@@ -4,8 +4,8 @@
 <div class="container settings-page">
 <div class="page-head">
   <div>
-    <h2>LLM 設定</h2>
-    <p class="muted">設定 AI 分類要用的模型來源。存檔後立刻生效（下一個工作就用新設定），不用重開程式。</p>
+    <h2>AI 模型設定</h2>
+    <p class="muted">選一個 AI 模型來幫書籤分類：可以用這台電腦上的模型，也可以用 OpenAI、Claude、Gemini 等雲端服務。存檔後下一個工作就用新設定，不用重開程式。</p>
   </div>
   <div class="row">
     <span id="save-status" class="muted small"></span>
@@ -15,27 +15,39 @@
 
 <div id="settings-alerts" class="stack gap-sm"></div>
 
-<section class="card">
-  <h3 class="card-title">失敗時怎麼辦</h3>
-  <label class="block-label"><input type="checkbox" id="opt-auto-fallback"> 主要來源失敗時，<b>自動</b>改用下方標成「可當備援」的來源</label>
-  <p class="muted small" style="margin: var(--s2) 0 0;">
-    預設關閉（<b>問過才換</b>）：工作失敗時會停下來，顯示真正的原因，並讓你選「重試」或「改用＜備援來源＞重跑」，未完成的項目會保留。
-    選了自己電腦上的模型，多半就是不想把書籤送到別的地方，所以不會默默換來源。加密的信任錯誤（簽章、指紋）一律不自動換。
-  </p>
+<section class="card ask-card" id="ask-box" aria-labelledby="ask-title">
+  <h3 class="card-title" id="ask-title">分類用的模型・試問一句</h3>
+  <div id="ask-body"></div>
 </section>
 
 <div class="row src-toolbar">
-  <h3 style="margin:0;">來源</h3>
-  <span class="muted small">清單順序＝備援順序</span>
+  <h3 style="margin:0;">我的模型</h3>
+  <span class="muted small">分類用的模型標著「分類用」；其他的可以當備用</span>
   <span class="spacer"></span>
-  <button type="button" class="btn-sm" data-add="llmop_profile">＋ LLMOP 設定檔（建議）</button>
-  <button type="button" class="btn-sm" data-add="local_openai">＋ 本機 LM Studio／Ollama</button>
-  <button type="button" class="btn-sm" data-add="llmop_http">＋ LLMOP 閘道（明文 HTTP）</button>
+  <button type="button" id="btn-add-model" class="btn-sm btn-primary" aria-expanded="false" aria-controls="provider-picker">＋ 新增模型</button>
 </div>
+
+<section class="card provider-picker" id="provider-picker" hidden aria-label="選擇模型來源">
+  <h3 class="card-title">要用哪一家的模型？</h3>
+  <div id="provider-grid" class="provider-grid"></div>
+</section>
 
 <div id="sources" class="stack"></div>
 
-<p class="muted small" id="settings-path"></p>
+<details class="card adv-card">
+  <summary>進階：失敗時怎麼辦</summary>
+  <label class="block-label"><input type="checkbox" id="opt-auto-fallback"> 分類用的模型失敗時，<b>自動</b>改用勾了「可當備用」的模型（照清單順序）</label>
+  <p class="muted small" style="margin: var(--s2) 0 0;">
+    預設關閉（<b>問過才換</b>）：工作失敗時會停下來，說明原因，讓你選「重試」或「改用＜別的模型＞重跑」，沒做完的會保留。
+    就算打開，也<b>不會</b>從這台電腦或 LLMOP 的模型自動換成雲端服務（書籤不會在你不知道時被送出去）；加密的信任錯誤一律不自動換。
+  </p>
+</details>
+
+<details class="card adv-card">
+  <summary>技術細節</summary>
+  <p class="muted small" id="settings-path"></p>
+  <p class="muted small">每個模型的設定對應 <code>ntu_easy_llm</code> 設定檔的 <code>source</code>（例如 <code>remote/api_key/openai</code>）；錯誤種類沿用 LLMOP 整合指南的分類。詳見 docs/LLM_SETUP.md。</p>
+</details>
 </div>
 {% endblock %}
 {% block scripts %}

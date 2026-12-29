@@ -9,7 +9,7 @@ import requests
 
 from .base import LLMError, make_error
 
-# error.code -> kind_hint (guide 2.5 table; superset of llmop.sdk.errors._CODE_KIND)
+# error.code -> kind_hint (OpenAI-style "code" or "type"; Anthropic/Gemini types included) (guide 2.5 table; superset of llmop.sdk.errors._CODE_KIND)
 CODE_KIND = {
     "invalid_api_key": "auth", "key_expired": "auth", "key_revoked": "auth",
     "key_disabled": "auth", "unauthorized": "auth", "account_disabled": "auth",
@@ -26,6 +26,9 @@ CODE_KIND = {
     "stale_timestamp": "bad_request", "profile_not_found": "bad_request",
     "profile_incomplete": "bad_request", "invalid_request_error": "bad_request",
     "link_changed": "link_changed",
+    "authentication_error": "auth", "permission_error": "auth", "permission_denied": "auth",
+    "rate_limit_error": "rate", "overloaded_error": "server", "api_error": "server",
+    "not_found_error": "bad_request", "refusal": "unknown", "missing_key": "auth",
 }
 
 CODE_MESSAGES = {
@@ -33,7 +36,7 @@ CODE_MESSAGES = {
     "key_revoked": "API key 已被撤銷，請聯絡服務提供者發新的 key",
     "invalid_api_key": "API key 不對（打錯或已失效），請檢查 key",
     "key_disabled": "API key 被服務提供者暫停了，請聯絡服務提供者",
-    "unauthorized": "key 不能用（過期／暫停／打錯）；可以用「測試連線」第 3 步查原因",
+    "unauthorized": "key 不能用（過期／暫停／打錯）；可以用「技術細節」裡的五步連線測試第 3 步查原因",
     "encryption_required": "這把 key 是有效的，但只能走加密：請改用「LLMOP 設定檔」來源（llmop client add 建立的加密設定檔）",
     "model_not_found": "伺服器上沒有這個模型（或這把 key 不能用它）。請按「從伺服器載入模型清單」選一個",
     "model_not_allowed": "這把 key 不能用這個模型，請改選清單裡的模型",
@@ -51,6 +54,9 @@ CODE_MESSAGES = {
     "queue_full": "服務那邊排隊已滿，等一下再試",
     "backend_timeout": "服務提供者那邊的模型沒有回應（太久沒有進展），請通知他",
     "internal_error": "服務那邊出錯（500），等一下再試；一直這樣請通知服務提供者",
+    "insufficient_quota": "這把金鑰的額度或餘額用完了，請到該服務的帳單頁面儲值或調高上限",
+    "missing_key": "還沒有填 API 金鑰",
+    "refusal": "模型拒絕回答這一題（安全規則），這一筆會跳過",
 }
 
 KIND_ADVICE = {
@@ -81,11 +87,15 @@ def _parse_error_body(resp):
         data = resp.json()
     except ValueError:
         return False, "", (getattr(resp, "text", "") or "")[:300]
+    if isinstance(data, list) and len(data) == 1 and isinstance(data[0], dict):
+        data = data[0]                    # Gemini's OpenAI endpoint wraps the error in a list
     if not isinstance(data, dict):
         return True, "", str(data)[:300]
     err = data.get("error")
     if isinstance(err, dict):
         code = err.get("code") or ""
+        if not isinstance(code, str) or code.isdigit():
+            code = ""                     # Gemini puts the HTTP status number here
         if not code and err.get("type") in CODE_KIND:
             code = err.get("type")
         return True, str(code), str(err.get("message") or "")[:300]
@@ -103,11 +113,20 @@ def from_http(resp, *, source_type: str = "llmop_http", url: str = "") -> LLMErr
         code = "context_length_exceeded"
     if not code and status == 404 and is_json and "model" in low:
         code = "model_not_found"
+    if not code and "model" in low and any(w in low for w in (
+            "not found", "does not exist", "not exist", "no such model", "unknown model", "invalid model")):
+        code = "model_not_found"          # Gemini / DeepSeek / Groq phrase it as a 400
+    if not code and any(w in low for w in ("api key not valid", "invalid api key", "incorrect api key",
+                                           "api_key_invalid", "invalid x-api-key")):
+        code = "invalid_api_key"          # Gemini answers a wrong key with 400
     retry = _retry_after(getattr(resp, "headers", {}))
     kw = {"code": code, "status": status, "retry_after": retry}
     kind = CODE_KIND.get(code)
     if kind is None:
         if status == 404 and not is_json:
+            if source_type in CLOUD_SOURCE_TYPES:
+                return make_error(f"找不到端點（HTTP 404）：服務網址 {url or ''} 可能打錯了",
+                                  kind_hint="bad_request", code="endpoint_not_found", status=404)
             if source_type == "local_openai":
                 return make_error(f"找不到端點（HTTP 404）：{url or '網址'} 可能少了 /v1，或伺服器不是 OpenAI 相容的",
                                   kind_hint="bad_request", code="endpoint_not_found", status=404)
@@ -135,7 +154,7 @@ def from_http(resp, *, source_type: str = "llmop_http", url: str = "") -> LLMErr
     if kind == "timeout" and code == "backend_timeout":
         kw["timeout_cause"] = "backend_timeout"
     text = CODE_MESSAGES.get(code) or KIND_ADVICE.get(kind, "")
-    if kind in ("rate", "quota"):
+    if kind in ("rate", "quota") and code != "insufficient_quota":
         text = rate_message(retry)
     elif kind == "auth" and not code:
         text = "驗證失敗：API key 不對或不能用，請檢查 key"
@@ -167,7 +186,12 @@ def from_requests_exc(exc, *, source_type: str, url: str, timeout: float) -> LLM
     return make_error(f"請求失敗：{exc}", kind_hint="unknown", code="request_failed")
 
 
+CLOUD_SOURCE_TYPES = ("openai", "anthropic", "gemini", "openai_compatible")
+
+
 def offline_message(source_type: str, url: str) -> str:
+    if source_type in CLOUD_SOURCE_TYPES:
+        return f"連不上 {url}：請確認這台電腦連得上網路（公司網路可能擋住了）"
     if source_type == "local_openai":
         return (f"連不到 {url}。請確認 LM Studio／Ollama 已啟動並開啟 Server，"
                 "且埠號與畫面上顯示的一致")
@@ -212,3 +236,41 @@ def user_message(err: LLMError, source_name: str = "") -> str:
     """One-line explanation for the job UI: '<來源> 沒有回應（真正的原因）'."""
     prefix = f"「{source_name}」" if source_name else ""
     return f"{prefix}失敗：{err.message or err}"
+
+
+# ---------------------------------------------------------------------- plain words for the UI
+STATUS_LABELS = {
+    "ok": "可以用", "auth": "金鑰錯誤", "no_key": "還沒填金鑰", "offline": "連不上", "model": "模型名稱不對",
+    "quota": "額度用完或太頻繁", "timeout": "回答太久", "refused": "模型拒絕回答", "link": "連結換了",
+    "trust": "加密檢查沒過", "error": "出了問題",
+}
+STATUS_HINTS = {
+    "auth": "金鑰打錯、過期或被停用了。請重新複製一次金鑰貼上。",
+    "no_key": "請先貼上 API 金鑰。",
+    "offline": "連不到這個服務。本機模型請確認 LM Studio／Ollama 開著；雲端服務請確認網路。",
+    "model": "這個服務沒有這個模型（或金鑰不能用它）。請按「取得模型清單」從清單選一個。",
+    "quota": "額度或餘額用完了、或問得太快。等一下再試，或到該服務的帳單頁面看看。",
+    "timeout": "等太久沒有回答。可以再試一次，或在「進階」把逾時調長。",
+    "refused": "模型因為安全規則不回答這題，換個問題試試。",
+    "link": "LLMOP 的 API 連結換了，請向服務提供者拿新連結。",
+    "trust": "加密的信任檢查沒過，請跟服務提供者核對指紋。",
+    "error": "詳細原因在「技術細節」。",
+}
+
+
+def plain_status(err: LLMError | None) -> dict:
+    """{status, label, hint} in plain Chinese for an error (None = it worked)."""
+    if err is None:
+        st = "ok"
+    else:
+        kind, code = err.kind_hint, err.code or ""
+        if code in ("model_not_found", "model_not_allowed"):
+            st = "model"
+        elif code == "missing_key":
+            st = "no_key"
+        elif code == "refusal":
+            st = "refused"
+        else:
+            st = {"auth": "auth", "offline": "offline", "rate": "quota", "quota": "quota", "timeout": "timeout",
+                  "link_changed": "link", "trust": "trust"}.get(kind, "error")
+    return {"status": st, "label": STATUS_LABELS[st], "hint": STATUS_HINTS.get(st, "")}
